@@ -5,7 +5,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import path from "node:path";
 import { optionalAuth } from "./auth.js";
-import { prisma } from "./db.js";
+import { databaseTarget, explainDatabaseError, isDatabaseUnavailable, prisma, waitForDatabase } from "./db.js";
 import { enforceSameOrigin } from "./security.js";
 import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
@@ -56,8 +56,13 @@ export async function createApp() {
   app.use("/api", optionalAuth);
 
   app.get("/api/health", async (_request, response) => {
-    await prisma.$queryRaw`SELECT 1`;
-    response.json({ status: "ok", database: "connected" });
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      response.json({ status: "ok", database: "connected" });
+    } catch (error) {
+      console.error(`[health] ${explainDatabaseError(error)}`);
+      response.status(503).json({ status: "unavailable", database: "unreachable" });
+    }
   });
   app.use("/api/auth", authRoutes);
   app.use("/api", storeRoutes);
@@ -97,6 +102,13 @@ export async function createApp() {
   }
 
   const errors: ErrorRequestHandler = (error, _request, response, _next) => {
+    if (isDatabaseUnavailable(error)) {
+      console.error(`Request failed: ${explainDatabaseError(error)}`);
+      if (!response.headersSent) {
+        response.status(503).json({ error: "The store is briefly unavailable. Please try again in a moment." });
+      }
+      return;
+    }
     console.error("Request failed:", error);
     if (response.headersSent) return;
     response.status(500).json({ error: "The request could not be completed." });
@@ -113,6 +125,14 @@ if (
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("PORT must be a valid TCP port.");
   }
+  // Fail the deploy loudly (Railway keeps the previous version live) instead of serving
+  // every request with a 500 when the database is unreachable.
+  console.log(`[database] connecting to ${databaseTarget().label}`);
+  if (!(await waitForDatabase())) {
+    console.error("[database] giving up: the server will not start without its database.");
+    process.exit(1);
+  }
+  console.log("[database] connected");
   const app = await createApp();
   const server = app.listen(port, host, () => {
     console.log(`Radiant Hope Store listening on http://${host}:${port}${production ? " (production)" : ""}`);
