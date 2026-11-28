@@ -1,0 +1,51 @@
+{
+ "start": "2026-11-16T10:58:49.505Z",
+ "round": 0,
+ "idle": 0,
+ "errors": 1,
+ "status": "error",
+ "history": [
+  {
+   "at": "2026-11-16T11:21:28.064Z",
+   "mode": "manual",
+   "status": "error",
+   "fails": 0,
+   "round": 0,
+   "reused": false,
+   "stopHookActive": false
+  }
+ ],
+ "max": 3,
+ "marker": {
+  "page": null,
+  "url": "http://localhost:5173/",
+  "root": null,
+  "kind": "product",
+  "category": "clothing, food and groceries, bodycare, household and footwear",
+  "primary": "Shop products",
+  "rounds": 3,
+  "start": "2026-11-16T10:58:49.505Z",
+  "by": "gate.mjs --start"
+ },
+ "manual": true,
+ "fp": "9c397de22805630e",
+ "page": "http://localhost:5173/",
+ "found": {
+  "fails": [],
+  "warns": [],
+  "crashed": [
+   "the copy (the page showed no <main>, <section> or <h1> to lint)",
+   "consistency.mjs gave no report (exit 1: Error: No Chrome, Edge or Chromium found; set CHROME_PATH.)",
+   "check.mjs could not run (exit 2: no Chrome found (set CHROME_PATH))"
+  ],
+  "seconds": {
+   "consistency": 0,
+   "layout": 0
+  }
+ },
+ "open": [],
+ "waived": [],
+ "warnCount": 0,
+ "note": "the copy (the page showed no <main>, <section> or <h1> to lint); consistency.mjs gave no report (exit 1: Error: No Chrome, Edge or Chromium found; set CHROME_PATH.); check.mjs could not run (exit 2: no Chrome found (set CHROME_PATH))",
+ "at": "2026-11-16T11:21:28.065Z"
+}

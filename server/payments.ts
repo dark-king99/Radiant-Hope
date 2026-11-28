@@ -1,0 +1,66 @@
+import type { Request } from "express";
+
+export type PaymentStartInput = {
+  orderId: string;
+  amountCents: number;
+  currency: string;
+  customerEmail: string;
+  returnUrl: string;
+};
+
+export type PaymentStartResult = {
+  providerReference: string;
+  redirectUrl: string;
+};
+
+export interface PaymentProvider {
+  readonly id: string;
+  start(input: PaymentStartInput): Promise<PaymentStartResult>;
+  verifyWebhook(request: Request): Promise<{
+    eventId: string;
+    orderId: string;
+    status: "SUCCEEDED" | "FAILED" | "REFUNDED";
+    amountCents: number;
+    currency: string;
+  }>;
+}
+
+export class PaymentConfigurationError extends Error {
+  constructor(message = "Online payments are not configured.") {
+    super(message);
+    this.name = "PaymentConfigurationError";
+  }
+}
+
+export type PaymentReadiness = {
+  selectedProvider: "unconfigured" | "banffpay";
+  available: false;
+  requirements: string[];
+};
+
+export function getPaymentReadiness(provider = process.env.PAYMENT_PROVIDER): PaymentReadiness {
+  const selected = provider?.trim().toLowerCase() || "unconfigured";
+  if (selected === "unconfigured") {
+    return {
+      selectedProvider: "unconfigured",
+      available: false,
+      requirements: ["A physical-goods-capable payment provider has not been configured and verified."],
+    };
+  }
+  if (selected === "banffpay") {
+    return {
+      selectedProvider: "banffpay",
+      available: false,
+      requirements: [
+        "BanffPay merchant eligibility, payment methods, and settlement arrangements must be confirmed.",
+        "BanffPay's official merchant API and payment verification integration are not configured.",
+      ],
+    };
+  }
+  throw new PaymentConfigurationError("Unsupported PAYMENT_PROVIDER configuration.");
+}
+
+export function getPaymentProvider(): PaymentProvider {
+  const readiness = getPaymentReadiness();
+  throw new PaymentConfigurationError(readiness.requirements.join(" "));
+}

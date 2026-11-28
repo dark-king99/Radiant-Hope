@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: radiant_hope
+      POSTGRES_USER: radiant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - radiant-hope-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radiant -d radiant_hope"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  radiant-hope-postgres:
+
