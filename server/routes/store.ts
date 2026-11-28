@@ -1,7 +1,20 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import {
+  bestSellers,
+  newestFirst,
+  publicProductSelect,
+  publicProducts,
+  publicProductsByIds,
+  ratingsFor,
+  resolveSpotlight,
+  scopedEligibleWhere,
+  settingIds,
+  toPublicProduct,
+} from "../catalog.js";
 
 const router = Router();
 
@@ -17,10 +30,6 @@ const productQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(48).default(24),
 });
-
-function availableStock(stockQuantity: number, reservedQuantity: number): number {
-  return Math.max(0, stockQuantity - reservedQuantity);
-}
 
 router.get("/categories", async (_request, response) => {
   const categories = await prisma.category.findMany({
@@ -67,7 +76,9 @@ router.get("/products", async (request, response) => {
     parsed.data;
   const where: Prisma.ProductWhereInput = {
     status: "PUBLISHED",
-    ...(category ? { category: { slug: category, active: true } } : {}),
+    category: category
+      ? { active: true, OR: [{ slug: category }, { parent: { slug: category, active: true } }] }
+      : { active: true },
     ...(featured === "true" ? { featured: true } : {}),
     ...(inStock === "true"
       ? {
@@ -116,71 +127,198 @@ router.get("/products", async (request, response) => {
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: {
-        category: { select: { name: true, slug: true } },
-        images: { orderBy: { sortOrder: "asc" }, take: 1 },
-        variants: {
-          select: {
-            id: true,
-            label: true,
-            priceCents: true,
-            stockQuantity: true,
-            reservedQuantity: true,
-          },
-        },
-      },
+      select: publicProductSelect,
     }),
     prisma.product.count({ where }),
   ]);
-
-  const products = rows.map(({ variants, ...product }) => ({
-    ...product,
-    variants: variants.map((variant) => ({
-      ...variant,
-      availableStock: availableStock(variant.stockQuantity, variant.reservedQuantity),
-    })),
-    availableStock: variants.reduce(
-      (sum, variant) => sum + availableStock(variant.stockQuantity, variant.reservedQuantity),
-      0,
-    ),
-  }));
+  const ratings = await ratingsFor(rows.map((row) => row.id));
+  const products = rows.map((row) => toPublicProduct(row, ratings.get(row.id)));
 
   response.json({ products, page, pageSize, total, pageCount: Math.ceil(total / pageSize) });
 });
 
 router.get("/products/:slug", async (request, response) => {
-  const product = await prisma.product.findFirst({
-    where: { slug: request.params.slug, status: "PUBLISHED" },
-    include: {
-      category: { select: { id: true, name: true, slug: true } },
-      images: { orderBy: { sortOrder: "asc" } },
-      variants: true,
+  const row = await prisma.product.findFirst({
+    where: { slug: request.params.slug, status: "PUBLISHED", category: { active: true } },
+    select: {
+      ...publicProductSelect,
+      images: { orderBy: { sortOrder: "asc" }, select: { url: true, alt: true } },
       reviews: {
         where: { status: "APPROVED" },
         orderBy: { createdAt: "desc" },
+        take: 20,
         select: {
           rating: true,
           title: true,
           body: true,
           verifiedPurchase: true,
+          sellerResponse: true,
           createdAt: true,
           user: { select: { fullName: true } },
         },
       },
     },
   });
-  if (!product) {
+  if (!row) {
     response.status(404).json({ error: "Product not found." });
     return;
   }
+  const { reviews, ...productRow } = row;
+  const ratings = await ratingsFor([row.id]);
+  const topCategoryId = await prisma.category
+    .findUnique({ where: { id: row.category.id }, select: { id: true, parentId: true } })
+    .then((category) => category?.parentId ?? category?.id ?? null);
+  const related = topCategoryId
+    ? await publicProducts(
+        { AND: [scopedEligibleWhere(topCategoryId), { id: { not: row.id } }] },
+        newestFirst,
+        4,
+      )
+    : [];
   response.json({
     product: {
-      ...product,
-      variants: product.variants.map((variant) => ({
-        ...variant,
-        availableStock: availableStock(variant.stockQuantity, variant.reservedQuantity),
-      })),
+      ...toPublicProduct(productRow, ratings.get(row.id)),
+      // Reviewers are shown by first name only.
+      reviews: reviews.map(({ user, ...review }) => ({ ...review, author: user.fullName.split(/\s+/)[0] })),
     },
+    related,
+  });
+});
+
+async function topLevelCategories() {
+  return prisma.category.findMany({
+    where: { active: true, parentId: null },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, slug: true, description: true, imageUrl: true },
+  });
+}
+
+const newsletterSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+
+const newsletterLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false });
+
+router.post("/newsletter", newsletterLimiter, async (request, response) => {
+  const parsed = newsletterSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Enter a valid email address." });
+    return;
+  }
+  await prisma.newsletterSubscriber.upsert({
+    where: { email: parsed.data.email },
+    create: { email: parsed.data.email },
+    update: { unsubscribedAt: null },
+  });
+  // The same reply whether or not the address was already subscribed.
+  response.status(201).json({ subscribed: true });
+});
+
+router.get("/home", async (_request, response) => {
+  const now = new Date();
+  const everywhere = scopedEligibleWhere(null, now);
+  const [home, categories, curatedBest, offerIds] = await Promise.all([
+    resolveSpotlight(null, now),
+    topLevelCategories(),
+    settingIds("bestSellerIds"),
+    settingIds("specialOfferIds"),
+  ]);
+  const spotlightId = home.spotlight?.product.id;
+  const [newArrivals, featured, best, offersCurated, offersOnSale, reviews, categorySpotlights] = await Promise.all([
+    publicProducts(everywhere, [{ pinnedNewArrival: "desc" }, ...newestFirst], 12),
+    publicProducts({ AND: [everywhere, { featured: true }] }, newestFirst, 8),
+    bestSellers(null, curatedBest, 8),
+    publicProductsByIds(offerIds, everywhere),
+    publicProducts(
+      { AND: [everywhere, { compareAtCents: { gt: prisma.product.fields.priceCents } }] },
+      newestFirst,
+      8,
+    ),
+    prisma.review.findMany({
+      where: { status: "APPROVED", rating: { gte: 4 }, product: everywhere },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: {
+        id: true,
+        rating: true,
+        title: true,
+        body: true,
+        verifiedPurchase: true,
+        user: { select: { fullName: true } },
+        product: { select: { name: true, slug: true } },
+      },
+    }),
+    Promise.all(
+      categories.map(async (category) => {
+        const resolved = await resolveSpotlight(category.id, now);
+        return { categoryId: category.id, spotlight: resolved.spotlight };
+      }),
+    ),
+  ]);
+  response.json({
+    spotlight: home.spotlight,
+    // The homepage hero product is shown in the hero, so it is not repeated first in the list.
+    newArrivals: newArrivals.filter((product) => product.id !== spotlightId).slice(0, 10),
+    featured,
+    bestSellers: best,
+    specialOffers: offersCurated.length ? offersCurated : offersOnSale,
+    testimonials: reviews.map(({ user, ...review }) => ({ ...review, author: user.fullName.split(/\s+/)[0] })),
+    categories: categories.map((category) => ({
+      ...category,
+      spotlight: categorySpotlights.find((item) => item.categoryId === category.id)?.spotlight ?? null,
+    })),
+  });
+});
+
+router.get("/categories/:slug/landing", async (request, response) => {
+  const category = await prisma.category.findFirst({
+    where: { slug: request.params.slug, active: true, parentId: null },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      imageUrl: true,
+      children: {
+        where: { active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, slug: true },
+      },
+    },
+  });
+  if (!category) {
+    response.status(404).json({ error: "Category not found." });
+    return;
+  }
+  const now = new Date();
+  const scope = scopedEligibleWhere(category.id, now);
+  const [resolved, curatedBest, childCounts, total] = await Promise.all([
+    resolveSpotlight(category.id, now),
+    settingIds("bestSellerIds"),
+    prisma.product.groupBy({
+      by: ["categoryId"],
+      where: { AND: [scope, { categoryId: { in: category.children.map((child) => child.id) } }] },
+      _count: { _all: true },
+    }),
+    prisma.product.count({ where: scope }),
+  ]);
+  const spotlightId = resolved.spotlight?.product.id;
+  const notSpotlight = spotlightId ? { AND: [scope, { id: { not: spotlightId } }] } : scope;
+  const [newArrivals, featured, best] = await Promise.all([
+    publicProducts(notSpotlight, [{ pinnedNewArrival: "desc" }, ...newestFirst], 8),
+    publicProducts({ AND: [notSpotlight, { featured: true }] }, newestFirst, 8),
+    bestSellers(category.id, curatedBest, 8),
+  ]);
+  const counts = new Map(childCounts.map((group) => [group.categoryId, group._count._all]));
+  response.json({
+    category: { id: category.id, name: category.name, slug: category.slug, description: category.description, imageUrl: category.imageUrl },
+    // Only subcollections that currently hold products are offered to shoppers.
+    subcategories: category.children
+      .map((child) => ({ ...child, productCount: counts.get(child.id) ?? 0 }))
+      .filter((child) => child.productCount > 0),
+    spotlight: resolved.spotlight,
+    newArrivals,
+    featured,
+    bestSellers: best,
+    total,
   });
 });
 

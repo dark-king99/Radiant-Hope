@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { Fragment } from "react";
 import { POLICIES_REVIEWED, POLICIES_UPDATED, findPolicy, policies } from "../data/policies";
 
-const policyHref = (slug: string) => `/?view=policy&slug=${slug}`;
+const policyHref = (slug: string) => (slug ? `/policies/${slug}` : "/policies");
 
 // Anything in [square brackets] is a business detail still to be confirmed.
 function Text({ children }: { children: string }) {
@@ -29,13 +29,13 @@ export default function PoliciesPage({ slug }: { slug: string | null }) {
 
   if (!policy) {
     return (
-      <main id="main" className="shop-page shell mx-auto policy-index">
+      <main id="main" className="page shell policy-index" data-hour="noon">
         <h1>Store policies</h1>
         <p className="policy-lede">How we run the store, look after your information, and treat you fairly. Last updated {POLICIES_UPDATED}.</p>
         <ReviewNotice />
         <ul className="policy-list">
           {policies.map((item, index) => (
-            <li key={item.slug} data-reveal="rise" style={{ transitionDelay: `${(index % 3) * 80}ms` }}>
+            <li key={item.slug} style={{ transitionDelay: `${(index % 3) * 80}ms` }}>
               <a href={policyHref(item.slug)}>
                 <span className="policy-list__title">{item.title}</span>
                 <span className="policy-list__summary">{item.summary}</span>
@@ -52,7 +52,7 @@ export default function PoliciesPage({ slug }: { slug: string | null }) {
   const next = policies[(position + 1) % policies.length];
 
   return (
-    <main id="main" className="shell mx-auto policy-page">
+    <main id="main" className="page shell policy-page" data-hour="noon">
       <a className="back-link" href={policyHref("")} data-back>
         <ArrowRight aria-hidden="true" className="back-link__icon" size={16} /> All policies
       </a>
@@ -70,7 +70,7 @@ export default function PoliciesPage({ slug }: { slug: string | null }) {
           <p className="policy-meta">Last updated {POLICIES_UPDATED}</p>
           <ReviewNotice />
           {policy.sections.map((section, index) => (
-            <section key={section.heading} className="policy-section" data-reveal="rise" aria-labelledby={`p-${index}`}>
+            <section key={section.heading} className="policy-section" aria-labelledby={`p-${index}`}>
               <h2 id={`p-${index}`}><span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>{section.heading}</h2>
               {section.paragraphs?.map((paragraph) => <p key={paragraph}><Text>{paragraph}</Text></p>)}
               {section.items && (

@@ -1,30 +1,34 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import { apiRequest, errorMessage, formatMoney, type CartLine } from "../lib/api";
+import { Frame } from "../lib/media";
+import { productPath } from "../lib/router";
+import { useStore } from "../lib/store";
+import { ArrowIcon } from "./store/ui";
 
-type Props = { onCartChange: () => void };
+type CheckoutStatus = { available: boolean; requirements: string[] };
 
-export default function CartPage({ onCartChange }: Props) {
+export default function CartPage() {
+  const { refreshCart, categories } = useStore();
   const [items, setItems] = useState<CartLine[]>([]);
   const [subtotalCents, setSubtotalCents] = useState(0);
   const [currency, setCurrency] = useState<string | null>(null);
-  const [requirements, setRequirements] = useState<string[]>([]);
+  const [checkout, setCheckout] = useState<CheckoutStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyVariant, setBusyVariant] = useState("");
 
   async function loadCart() {
-    setLoading(true);
-    setError("");
     try {
-      const [cart, checkout] = await Promise.all([
+      const [cart, status] = await Promise.all([
         apiRequest<{ items: CartLine[]; subtotalCents: number; currency: string | null }>("/api/cart"),
-        apiRequest<{ requirements: string[] }>("/api/checkout/status"),
+        apiRequest<CheckoutStatus>("/api/checkout/status"),
       ]);
       setItems(cart.items);
       setSubtotalCents(cart.subtotalCents);
       setCurrency(cart.currency);
-      setRequirements(checkout.requirements);
+      setCheckout(status);
+      setError("");
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -33,6 +37,7 @@ export default function CartPage({ onCartChange }: Props) {
   }
 
   useEffect(() => {
+    document.title = "Your bag | Radiant Hope Store";
     void loadCart();
   }, []);
 
@@ -40,16 +45,10 @@ export default function CartPage({ onCartChange }: Props) {
     setBusyVariant(variantId);
     setError("");
     try {
-      if (quantity === 0) {
-        await apiRequest<void>(`/api/cart/items/${encodeURIComponent(variantId)}`, { method: "DELETE" });
-      } else {
-        await apiRequest<{ item: CartLine }>(`/api/cart/items/${encodeURIComponent(variantId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ quantity }),
-        });
-      }
+      if (quantity === 0) await apiRequest<void>(`/api/cart/items/${encodeURIComponent(variantId)}`, { method: "DELETE" });
+      else await apiRequest(`/api/cart/items/${encodeURIComponent(variantId)}`, { method: "PATCH", body: JSON.stringify({ quantity }) });
       await loadCart();
-      onCartChange();
+      await refreshCart();
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -57,86 +56,82 @@ export default function CartPage({ onCartChange }: Props) {
     }
   }
 
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
   return (
-    <main id="main" className="cart-page shell mx-auto">
-      <div className="shop-page__intro">
-        <a className="back-link" href="/?view=shop">
-          <ArrowRight aria-hidden="true" className="back-link__icon" size={16} />
-          Continue shopping
-        </a>
-        <h1>Your bag</h1>
-      </div>
-      {error && <p className="form-message form-message--error" role="alert">{error}</p>}
-      {loading ? (
-        <div className="loading-lines" role="status" aria-label="Loading your bag"><span /><span /><span /></div>
-      ) : items.length ? (
-        <div className="cart-layout">
-          <div className="cart-lines">
-            {items.map((item) => {
-              const price = item.variant.priceCents ?? item.product.priceCents;
-              return (
-                <article className="cart-line" key={item.id}>
-                  <img
-                    src={item.product.images[0]?.url}
-                    alt={item.product.images[0]?.alt ?? item.product.name}
-                  />
-                  <div className="cart-line__details">
-                    <h2>{item.product.name}</h2>
-                    <p>{item.variant.label}</p>
-                    <strong>{formatMoney(price, item.product.currency)}</strong>
-                  </div>
-                  <div className="quantity-control" aria-label={`Quantity of ${item.product.name}`}>
-                    <button
-                      type="button"
-                      aria-label="Remove one"
-                      disabled={busyVariant === item.variant.id}
-                      onClick={() => void updateQuantity(item.variant.id, item.quantity - 1)}
-                    >
-                      <Minus aria-hidden="true" size={15} />
-                    </button>
-                    <span>{item.quantity}</span>
-                    <button
-                      type="button"
-                      aria-label="Add one"
-                      disabled={busyVariant === item.variant.id || item.quantity >= item.variant.stockQuantity - item.variant.reservedQuantity}
-                      onClick={() => void updateQuantity(item.variant.id, item.quantity + 1)}
-                    >
-                      <Plus aria-hidden="true" size={15} />
-                    </button>
-                  </div>
-                  <button
-                    className="icon-action"
-                    type="button"
-                    aria-label={`Remove ${item.product.name}`}
-                    disabled={busyVariant === item.variant.id}
-                    onClick={() => void updateQuantity(item.variant.id, 0)}
-                  >
-                    <Trash2 aria-hidden="true" size={17} />
-                  </button>
-                </article>
-              );
-            })}
+    <main id="main" className="page" data-hour="market">
+      <div className="shell">
+        <h1 className="page-title">Your <em>bag.</em></h1>
+        {error && <p className="global-error" role="alert" style={{ margin: "0 0 24px" }}>{error}</p>}
+        {loading ? (
+          <div className="bag" aria-busy="true"><div className="skeleton" style={{ height: 320 }} /><div className="skeleton" style={{ height: 320 }} /></div>
+        ) : items.length ? (
+          <div className="bag">
+            <ul className="bag__lines" aria-label={`${count} item${count === 1 ? "" : "s"} in your bag`}>
+              {items.map((item) => {
+                const unit = item.variant.priceCents ?? item.product.priceCents;
+                const available = item.variant.stockQuantity - item.variant.reservedQuantity;
+                const busy = busyVariant === item.variant.id;
+                return (
+                  <li className="bag-line" key={item.id} data-busy={busy}>
+                    <a href={productPath(item.product.slug)} aria-label={item.product.name}>
+                      {item.product.images[0] ? <Frame src={item.product.images[0].url} alt="" sizes="120px" /> : <div className="frame" />}
+                    </a>
+                    <div className="bag-line__body">
+                      <h2><a href={productPath(item.product.slug)}>{item.product.name}</a></h2>
+                      <p className="muted">{item.variant.label !== "Standard" && item.variant.label !== "Default" ? item.variant.label : item.product.category.name}</p>
+                      <div className="bag-line__controls">
+                        <div className="stepper" role="group" aria-label={`Quantity of ${item.product.name}`}>
+                          <button type="button" aria-label="Remove one" disabled={busy} onClick={() => void updateQuantity(item.variant.id, item.quantity - 1)}><Minus size={15} aria-hidden="true" /></button>
+                          <output aria-live="polite">{item.quantity}</output>
+                          <button type="button" aria-label="Add one" disabled={busy || item.quantity >= available} onClick={() => void updateQuantity(item.variant.id, item.quantity + 1)}><Plus size={15} aria-hidden="true" /></button>
+                        </div>
+                        <button className="text-button" type="button" disabled={busy} onClick={() => void updateQuantity(item.variant.id, 0)}>
+                          <Trash2 size={15} aria-hidden="true" /> Remove
+                        </button>
+                      </div>
+                    </div>
+                    <p className="price">{formatMoney(unit * item.quantity, item.product.currency)}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            <aside className="bag__summary" aria-labelledby="summary-title">
+              <h2 id="summary-title">Summary</h2>
+              <dl>
+                <div><dt>Subtotal ({count} item{count === 1 ? "" : "s"})</dt><dd className="price">{currency ? formatMoney(subtotalCents, currency) : "—"}</dd></div>
+                <div><dt>Delivery</dt><dd>Confirmed at checkout</dd></div>
+              </dl>
+              {checkout?.available ? (
+                <button className="btn btn--primary btn--block" type="button">Continue to checkout <ArrowIcon /></button>
+              ) : (
+                <>
+                  <button className="btn btn--primary btn--block" type="button" disabled>Checkout opening soon</button>
+                  <p className="muted" style={{ fontSize: 14 }}>
+                    Online payment opens once the store's payment provider has been verified. Your bag is saved{" "}
+                    — you can come back to it at any time.
+                  </p>
+                  {checkout && checkout.requirements.length > 0 && (
+                    <details className="details" style={{ fontSize: 14 }}>
+                      <summary>What's still being set up</summary>
+                      <ul className="muted" style={{ paddingLeft: 18, margin: "0 0 16px" }}>{checkout.requirements.map((item) => <li key={item}>{item}</li>)}</ul>
+                    </details>
+                  )}
+                </>
+              )}
+              <a className="text-link" href="/shop">Continue shopping <ArrowIcon /></a>
+            </aside>
           </div>
-          <aside className="cart-summary">
-            <h2>Order summary</h2>
-            <p><span>Subtotal</span><strong>{currency ? formatMoney(subtotalCents, currency) : "—"}</strong></p>
-            <p className="field-note">Delivery and taxes are not configured yet.</p>
-            <button className="btn btn--primary" type="button" disabled>
-              Checkout unavailable
-            </button>
-            <div className="checkout-requirements">
-              <h3>Before checkout can open</h3>
-              <ul>{requirements.map((requirement) => <li key={requirement}>{requirement}</li>)}</ul>
+        ) : (
+          <div className="empty-state">
+            <h2>Your bag is waiting for something beautiful.</h2>
+            <p>Start with the newest arrivals, or step into one of the collections.</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a className="btn btn--primary" href="/#arrivals">See what's new <ArrowIcon /></a>
+              {categories.filter((category) => !category.parentId).map((category) => <a key={category.id} className="chip" href={`/c/${category.slug}`}>{category.name}</a>)}
             </div>
-          </aside>
-        </div>
-      ) : (
-        <div className="empty-workspace">
-          <h2>Your bag is empty</h2>
-          <p>Browse the catalog and add an available product option.</p>
-          <a className="btn btn--primary" href="/?view=shop">Browse products</a>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

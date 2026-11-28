@@ -11,6 +11,7 @@ import {
   Tag,
   Settings,
   ShieldCheck,
+  Sparkles,
   Users,
 } from "lucide-react";
 import {
@@ -22,10 +23,11 @@ import {
   type StoreProduct,
   type StoreUser,
 } from "../lib/api";
+import MerchandisingPanel from "./MerchandisingPanel";
 import { CustomerProfile, FinancePanel, InventoryInsights, OrderDetail, OrderExportLink, ProductMerchandising, ReviewReply } from "./SellerOps";
 
 type Props = { user: StoreUser | null };
-type Section = "overview" | "products" | "inventory" | "orders" | "customers" | "categories" | "reviews" | "promotions" | "homepage" | "reports" | "settings" | "team";
+type Section = "overview" | "products" | "merchandising" | "inventory" | "orders" | "customers" | "categories" | "reviews" | "promotions" | "homepage" | "reports" | "settings" | "team";
 
 type Overview = {
   counts: {
@@ -109,14 +111,21 @@ type Report = {
 type HomepageSection = { id: string; title: string; visible: boolean };
 
 const defaultHomepageSections: HomepageSection[] = [
-  { id: "hero", title: "Hero banner", visible: true },
-  { id: "categories", title: "Everyday categories", visible: true },
+  { id: "hero", title: "Cinematic hero & newest-arrival spotlight", visible: true },
   { id: "story", title: "Brand story", visible: true },
+  { id: "categories", title: "Five categories", visible: true },
+  { id: "newArrivals", title: "Just arrived (newest published)", visible: true },
+  { id: "featured", title: "Featured products", visible: true },
+  { id: "message", title: "“Begin again” brand message", visible: true },
+  { id: "bestSellers", title: "Best sellers", visible: true },
+  { id: "offers", title: "Special offers", visible: true },
+  { id: "testimonials", title: "Customer reviews", visible: true },
 ];
 
 const sections: Array<{ id: Section; label: string; icon: typeof LayoutDashboard; ownerOnly?: boolean }> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "products", label: "Products", icon: PackagePlus },
+  { id: "merchandising", label: "Spotlight & merchandising", icon: Sparkles },
   { id: "inventory", label: "Inventory", icon: Boxes },
   { id: "orders", label: "Orders", icon: ClipboardList },
   { id: "customers", label: "Customers", icon: Users },
@@ -259,12 +268,27 @@ export default function SellerDashboard({ user }: Props) {
     const price = Number(values.get("price"));
     const stockQuantity = Number(values.get("stockQuantity"));
     const status = String(values.get("status"));
+    const optionName = String(values.get("optionName") ?? "");
+    const optionValues = String(values.get("optionValues") ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+    const extraImages = String(values.get("extraImages") ?? "").split("\n").map((value) => value.trim()).filter(Boolean);
+    const specifications = Object.fromEntries(
+      String(values.get("details") ?? "")
+        .split("\n")
+        .map((line) => line.split(":"))
+        .filter((parts) => parts.length >= 2 && parts[0].trim() && parts.slice(1).join(":").trim())
+        .map((parts) => [parts[0].trim(), parts.slice(1).join(":").trim()]),
+    );
+    const compareAt = Number(values.get("compareAt"));
+    const variants = optionName && optionValues.length
+      ? optionValues.map((value) => ({ label: value, options: { [optionName]: value }, stockQuantity }))
+      : [{ label: String(values.get("variantLabel") ?? "").trim() || "Standard", options: {}, stockQuantity }];
     const input = {
       name,
       sku: String(values.get("sku") ?? "").trim() || undefined,
       categoryId: String(values.get("categoryId") ?? ""),
       description: String(values.get("description") ?? "").trim(),
       priceCents: Math.round(price * 100),
+      ...(Number.isFinite(compareAt) && compareAt > price ? { compareAtCents: Math.round(compareAt * 100) } : {}),
       currency: String(values.get("currency") ?? "").trim().toUpperCase(),
       status,
       featured: values.get("featured") === "on",
@@ -273,14 +297,9 @@ export default function SellerDashboard({ user }: Props) {
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
-      images: imageUrl ? [{ url: imageUrl, alt: imageAlt || name }] : [],
-      variants: [
-        {
-          label: String(values.get("variantLabel") ?? "").trim(),
-          options: {},
-          stockQuantity,
-        },
-      ],
+      images: [...(imageUrl ? [imageUrl] : []), ...extraImages].map((url) => ({ url, alt: imageAlt || name })),
+      ...(Object.keys(specifications).length ? { specifications } : {}),
+      variants,
     };
     if (!Number.isFinite(price) || price <= 0 || !Number.isInteger(stockQuantity) || stockQuantity < 0) {
       setError("Enter a positive price and a whole-number stock quantity.");
@@ -457,6 +476,7 @@ export default function SellerDashboard({ user }: Props) {
     const input = {
       name: String(values.get("name") ?? "").trim(),
       description: String(values.get("description") ?? "").trim(),
+      ...(values.get("parentId") ? { parentId: String(values.get("parentId")) } : {}),
     };
     setBusy(true);
     setError("");
@@ -500,7 +520,7 @@ export default function SellerDashboard({ user }: Props) {
       <main id="main" className="seller-gate shell mx-auto">
         <h1>Seller workspace</h1>
         <p>Sign in with a seller account to manage the catalog, stock, and orders.</p>
-        <a className="btn btn--primary" href="/?view=account">Go to sign in</a>
+        <a className="btn btn--primary" href="/account">Go to sign in</a>
       </main>
     );
   }
@@ -509,7 +529,7 @@ export default function SellerDashboard({ user }: Props) {
       <main id="main" className="seller-gate shell mx-auto">
         <h1>Seller access required</h1>
         <p>This workspace is for the store owner and the team they add. Ask the owner for a team account.</p>
-        <a className="btn btn--primary" href="/?view=account">Return to your account</a>
+        <a className="btn btn--primary" href="/account">Return to your account</a>
       </main>
     );
   }
@@ -543,12 +563,12 @@ export default function SellerDashboard({ user }: Props) {
         </nav>
         <div className="seller-sidebar__bottom">
           <span>{user.fullName}<small>{isOwner ? "Owner" : "Team member"}</small></span>
-          <a href="/?view=shop">View storefront</a>
+          <a href="/">View storefront</a>
         </div>
       </aside>
       <section className="seller-main">
         <header className="seller-topbar">
-          <a href="/?view=account">Account</a>
+          <a href="/account">Account</a>
           <span>{user.email}</span>
         </header>
         <div className="seller-content">
@@ -556,7 +576,7 @@ export default function SellerDashboard({ user }: Props) {
             <div className="seller-page-heading__icon"><SectionIcon aria-hidden="true" size={21} /></div>
             <div>
               <h1>{selected.label}</h1>
-              <p>{section === "overview" ? "A clear view of your store today." : section === "products" ? "Manage what shoppers can discover." : section === "inventory" ? "Keep available quantities accurate." : section === "orders" ? "Review payment and fulfillment status." : section === "customers" ? "See customer accounts and order activity." : section === "categories" ? "Organize the storefront catalog." : section === "reviews" ? "Approve or reject customer reviews." : section === "promotions" ? "Create and control discounts." : section === "homepage" ? "Choose which homepage sections are shown." : section === "reports" ? "Confirmed sales for the last 30 days." : section === "team" ? "Add the people who help run the store and control what they can do." : "Update the store's public information."}</p>
+              <p>{section === "overview" ? "A clear view of your store today." : section === "products" ? "Manage what shoppers can discover." : section === "merchandising" ? "See which product leads the homepage and each category — and override it when a campaign needs to." : section === "inventory" ? "Keep available quantities accurate." : section === "orders" ? "Review payment and fulfillment status." : section === "customers" ? "See customer accounts and order activity." : section === "categories" ? "Organize the storefront catalog." : section === "reviews" ? "Approve or reject customer reviews." : section === "promotions" ? "Create and control discounts." : section === "homepage" ? "Choose which homepage sections are shown." : section === "reports" ? "Confirmed sales for the last 30 days." : section === "team" ? "Add the people who help run the store and control what they can do." : "Update the store's public information."}</p>
             </div>
           </div>
           {error && <p className="form-message form-message--error" role="alert">{error}</p>}
@@ -576,6 +596,7 @@ export default function SellerDashboard({ user }: Props) {
                   onChanged={refresh}
                 />
               )}
+              {section === "merchandising" && <MerchandisingPanel />}
               {section === "inventory" && (
                 <>
                   <InventoryPanel inventory={inventory} busy={busy} onAdjust={adjustInventory} />
@@ -716,7 +737,10 @@ function ProductsPanel({
           <label>Category
             <select name="categoryId" required defaultValue="">
               <option value="" disabled>Choose a category</option>
-              {categories.filter((category) => category.active !== false).map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
+              {categories.filter((category) => category.active !== false).map((category) => {
+                const parent = categories.find((item) => item.id === category.parentId);
+                return <option value={category.id} key={category.id}>{parent ? `${parent.name} › ${category.name}` : category.name}</option>;
+              })}
             </select>
           </label>
           <label>Description<textarea name="description" rows={3} maxLength={10000} required /></label>
@@ -724,19 +748,35 @@ function ProductsPanel({
             <label>Price<input name="price" type="number" min="0.01" step="0.01" required /></label>
             <label>Currency<input name="currency" placeholder="e.g. USD" minLength={3} maxLength={3} pattern="[A-Za-z]{3}" required /></label>
           </div>
+          <label>Compare-at price <span className="field-note">Optional — shows the product as an offer</span><input name="compareAt" type="number" min="0.01" step="0.01" /></label>
           <div className="form-row">
-            <label>Opening stock<input name="stockQuantity" type="number" min="0" max="100000" step="1" defaultValue="0" required /></label>
-            <label>Option label<input name="variantLabel" defaultValue="Default" maxLength={120} required /></label>
+            <label>Options
+              <select name="optionName" defaultValue="">
+                <option value="">One option only</option>
+                <option value="size">Sizes</option>
+                <option value="color">Colours</option>
+                <option value="scent">Scents</option>
+                <option value="weight">Weights / pack sizes</option>
+              </select>
+            </label>
+            <label>Option values <span className="field-note">Comma-separated, e.g. S, M, L</span><input name="optionValues" maxLength={600} /></label>
           </div>
+          <div className="form-row">
+            <label>Opening stock <span className="field-note">Per option</span><input name="stockQuantity" type="number" min="0" max="100000" step="1" defaultValue="0" required /></label>
+            <label>Single option label<input name="variantLabel" defaultValue="Standard" maxLength={120} /></label>
+          </div>
+          <label>Product details <span className="field-note">One per line as “Name: value” — e.g. Material: Linen, Ingredients: …, Allergens: …, Dimensions: …, Usage: …</span><textarea name="details" rows={4} maxLength={6000} /></label>
           <label>SKU <span className="field-note">Optional</span><input name="sku" maxLength={64} /></label>
           <label>Image URL <span className="field-note">Use a local path or secure https URL; required to publish</span><input name="imageUrl" type="text" inputMode="url" placeholder="/images/product.jpg or https://…" /></label>
+          <label>More images <span className="field-note">One URL per line</span><textarea name="extraImages" rows={2} maxLength={6000} /></label>
           <label>Image description<input name="imageAlt" maxLength={240} /></label>
           <label>Tags <span className="field-note">Comma-separated</span><input name="tags" maxLength={600} /></label>
           <label>Listing status
             <select name="status" defaultValue="DRAFT"><option value="DRAFT">Save as draft</option><option value="PUBLISHED">Publish product</option></select>
           </label>
           <label className="check-row"><input name="featured" type="checkbox" /> Feature on the storefront</label>
-          <label className="check-row"><input name="newArrival" type="checkbox" /> Mark as a new arrival</label>
+          <label className="check-row"><input name="newArrival" type="checkbox" /> Keep at the top of new arrivals</label>
+          <p className="field-note">Publishing makes this the newest product in its category, so it automatically takes that category's spotlight unless you've pinned another.</p>
           <button className="btn btn--primary" type="submit" disabled={busy}>Save product</button>
         </form>
       </section>
@@ -891,7 +931,7 @@ function CategoriesPanel({
         <div className="category-admin-list">
           {categories.map((category) => (
             <div key={category.id}>
-              <span><strong>{category.name}</strong><small>/{category.slug}</small></span>
+              <span><strong>{category.parentId ? `${categories.find((item) => item.id === category.parentId)?.name ?? ""} › ` : ""}{category.name}</strong><small>/{category.slug}</small></span>
               <span className={category.active === false ? "status-pill status-pill--muted" : "status-pill"}>{category.active === false ? "inactive" : "active"}</span>
             </div>
           ))}
@@ -901,6 +941,12 @@ function CategoriesPanel({
         <h2>Add a category</h2>
         <form className="work-form work-form--compact" onSubmit={onCreate}>
           <label>Category name<input name="name" minLength={2} maxLength={120} required /></label>
+          <label>Inside <span className="field-note">Optional — a subcollection appears as a filter on its category page once it has products</span>
+            <select name="parentId" defaultValue="">
+              <option value="">Top-level category (gets its own landing page)</option>
+              {categories.filter((category) => !category.parentId).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+          </label>
           <label>Description <span className="field-note">Optional</span><textarea name="description" rows={4} maxLength={1000} /></label>
           <button className="btn btn--primary" type="submit" disabled={busy}>Add category</button>
         </form>
