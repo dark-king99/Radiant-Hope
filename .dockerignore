@@ -1,0 +1,24 @@
+# Keep the build context small and free of secrets.
+node_modules
+dist
+dist-server
+.env
+.env.*
+!.env.example
+.git
+.github
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+# Tooling and design-process folders not needed to build the app
+.agents
+.claude
+.codex
+.impeccable
+.taste-skill
+.vscode
+docs
+e2e
+tests
+scripts

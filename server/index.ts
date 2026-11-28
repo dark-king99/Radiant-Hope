@@ -1,8 +1,8 @@
 import "dotenv/config";
 import express, { type ErrorRequestHandler } from "express";
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import { createServer as createViteServer } from "vite";
 import path from "node:path";
 import { optionalAuth } from "./auth.js";
 import { prisma } from "./db.js";
@@ -17,6 +17,9 @@ import storeRoutes from "./routes/store.js";
 const root = path.resolve(process.cwd());
 const port = Number(process.env.PORT ?? 3001);
 const production = process.env.NODE_ENV === "production";
+// Hosted platforms (Railway) route traffic to the container, so production listens on
+// every interface; local development stays on loopback.
+const host = process.env.HOST ?? (production ? "0.0.0.0" : "127.0.0.1");
 
 export async function createApp() {
   const app = express();
@@ -46,6 +49,7 @@ export async function createApp() {
       crossOriginEmbedderPolicy: false,
     }),
   );
+  app.use(compression());
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use("/api", enforceSameOrigin);
@@ -68,15 +72,21 @@ export async function createApp() {
 
   if (production) {
     const dist = path.resolve(root, "dist");
-    app.use(express.static(dist, { index: false, maxAge: "1h" }));
+    // Vite's hashed bundles never change, so they can be cached for a year; photographs
+    // for a day; the HTML shell is always revalidated so a deploy is picked up at once.
+    app.use("/assets", express.static(path.join(dist, "assets"), { index: false, immutable: true, maxAge: "1y" }));
+    app.use(express.static(dist, { index: false, maxAge: "1d" }));
     app.use((request, response, next) => {
-      if (request.method !== "GET" || request.path.startsWith("/api/")) {
+      if ((request.method !== "GET" && request.method !== "HEAD") || request.path.startsWith("/api/")) {
         next();
         return;
       }
+      response.setHeader("Cache-Control", "no-cache");
       response.sendFile(path.join(dist, "index.html"));
     });
   } else {
+    // Loaded only in development: Vite is a dev dependency and is absent from the production image.
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       configFile: path.resolve(root, "vite.config.ts"),
       root,
@@ -104,8 +114,8 @@ if (
     throw new Error("PORT must be a valid TCP port.");
   }
   const app = await createApp();
-  const server = app.listen(port, "127.0.0.1", () => {
-    console.log(`Radiant Hope Store listening on http://127.0.0.1:${port}`);
+  const server = app.listen(port, host, () => {
+    console.log(`Radiant Hope Store listening on http://${host}:${port}${production ? " (production)" : ""}`);
   });
 
   const shutdown = () => {

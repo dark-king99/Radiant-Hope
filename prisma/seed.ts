@@ -45,13 +45,8 @@ async function seed(): Promise<void> {
     await prisma.category.upsert({
       where: { slug: category.slug },
       create: category,
-      update: {
-        name: category.name,
-        imageUrl: category.imageUrl,
-        description: category.description,
-        sortOrder: category.sortOrder,
-        active: true,
-      },
+      // Runs on every deploy: create missing categories only, never undo the seller's edits.
+      update: {},
     });
   }
 

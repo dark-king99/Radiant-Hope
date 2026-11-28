@@ -1,0 +1,75 @@
+# Deploying Radiant Hope Store on Railway
+
+The repository is ready for Railway: `railway.json` tells Railway to build the `Dockerfile`,
+run database migrations before each release, and only switch traffic over once
+`/api/health` answers.
+
+## What happens on each deploy
+
+1. **Build** — the `Dockerfile` installs dependencies, generates the Prisma client, typechecks,
+   compiles the server and bundles the storefront, then keeps production dependencies only.
+2. **Pre-deploy** — `npm run db:release` runs `prisma migrate deploy` and the seed. The seed only
+   *creates* what is missing (the five categories, the owner account, two default settings); it
+   never changes categories or settings the seller has edited. Safe to run on every deploy.
+3. **Start** — `node dist-server/server/index.js` listens on Railway's `PORT` on `0.0.0.0`.
+4. **Health check** — Railway waits for `GET /api/health` to report the database as connected
+   before routing traffic; a failed release leaves the previous version running.
+
+## One-time setup
+
+1. **Create the project.** In Railway: *New Project → Deploy from GitHub repo* → choose
+   `radiant-hope` (deploy the branch you want live). Railway finds `railway.json` and the Dockerfile.
+2. **Add PostgreSQL.** In the project: *New → Database → PostgreSQL*.
+3. **Set variables on the app service** (*Variables* tab):
+
+   | Variable | Value | Notes |
+   |---|---|---|
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` | Reference variable — uses Railway's private network |
+   | `OWNER_EMAIL` | the owner's email | Creates the seller account on the first deploy |
+   | `OWNER_PASSWORD` | 12–128 characters | Used only when the account is first created |
+   | `OWNER_NAME` | e.g. `Store owner` | Optional |
+   | `STORE_CURRENCY` | e.g. `USD` or `LRD` | Three-letter currency code |
+   | `PAYMENT_PROVIDER` | `unconfigured` | Checkout stays closed until a provider is verified |
+
+   Do **not** set `PORT` (Railway provides it). `NODE_ENV=production` is already set in the image.
+   After the owner account exists you may remove `OWNER_PASSWORD`; the seed never changes an
+   existing account's password.
+4. **Give it an address.** *Settings → Networking → Generate Domain* (or add a custom domain and
+   point a CNAME at it). HTTPS is automatic.
+5. **Deploy**, then open `https://<your-domain>/account`, sign in as the owner — you land in the
+   seller workspace at `/seller` — and add your products. The first published product in
+   each category becomes its spotlight automatically.
+
+Region: *EU West (Amsterdam)* is the closest Railway region to Liberia.
+
+## Things to know
+
+- **One replica.** Sign-in and newsletter rate limits are kept in memory per instance. Run a
+  single replica (the default); more replicas would each keep their own limits.
+- **Product photos** are added as URLs (a path under `/images/` or an `https://` address); the app
+  stores no uploaded files, so no Railway volume is needed. The bundled photographs are temporary
+  Unsplash stand-ins — see `/credits`.
+- **The demo catalogue** (`npm run db:seed:demo`) is for local development only and refuses to run
+  when `NODE_ENV=production`. Never point it at the Railway database.
+- **Checkout** remains disabled until a payment provider is integrated and verified
+  (see `PAYMENT-PROVIDER-REPORT.md`); shoppers can browse, save items and fill their bag.
+- **Backups**: enable backups on the PostgreSQL service in Railway.
+- **Rollback**: redeploy a previous deployment from the *Deployments* tab. Migrations only add to
+  the schema, so an earlier build runs against the newer database.
+
+## Testing the production image locally
+
+```bash
+docker build -t radiant-hope .
+```
+
+```bash
+docker run --rm -e DATABASE_URL="postgresql://…" radiant-hope npm run db:release
+```
+
+```bash
+docker run --rm -p 3001:3001 -e DATABASE_URL="postgresql://…" radiant-hope
+```
+
+Then open http://localhost:3001 to browse. Session cookies are always `Secure` in production, so
+signing in only works over HTTPS — test sign-in on the Railway domain.
