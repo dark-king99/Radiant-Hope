@@ -5,6 +5,8 @@ import { Frame } from "../lib/media";
 import { navigate, productPath } from "../lib/router";
 import { useStore } from "../lib/store";
 import ProductCard from "./store/ProductCard";
+import Slideshow from "./store/Slideshow";
+import { imageSets } from "../data/imageSets";
 import { ArrowIcon } from "./store/ui";
 
 const tabs = [
@@ -401,7 +403,7 @@ function AuthPanel({ onSignedIn }: { onSignedIn: (user: StoreUser) => void }) {
   return (
     <main id="main" className="auth" data-hour="dawn">
       <div className="auth__media sunrise">
-        <Frame src="/images/rotations/story-4.jpg" alt="Soft morning light in a calm room." sizes="(max-width: 900px) 100vw, 50vw" priority frameClassName="sunrise__media" frameStyle={{ height: "100%", borderRadius: 0 }} />
+        <Slideshow slides={[{ src: "/images/rotations/story-4.jpg", alt: "Soft morning light in a calm room." }, ...imageSets.story.filter((slide) => !slide.src.endsWith("story-4.jpg"))]} label="Scenes from home" sizes="(max-width: 900px) 100vw, 50vw" priority lens={false} className="sunrise__media" style={{ height: "100%", borderRadius: 0 }} />
       </div>
       <section className="auth__panel" aria-labelledby="auth-title" data-hour="noon">
         <h1 id="auth-title" className="page-title">{mode === "register" ? <>Begin <em>here.</em></> : <>Welcome <em>back.</em></>}</h1>

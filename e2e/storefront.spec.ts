@@ -157,6 +157,8 @@ test.describe("seller spotlight", () => {
 
     // 1–3. Seller publishes a clothing product.
     await page.getByRole("navigation", { name: "Seller workspace" }).getByRole("button", { name: "Products", exact: true }).click();
+    // The panel shows a loader and then remounts the form once the catalogue has loaded.
+    await expect(page.getByRole("heading", { name: "Catalog", exact: true })).toBeVisible();
     const productForm = page.locator("form", { has: page.getByRole("button", { name: "Save product" }) });
     await productForm.getByLabel("Product name").fill(name);
     await productForm.getByLabel("Category").selectOption({ label: "Clothing" });

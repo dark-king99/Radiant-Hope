@@ -551,6 +551,9 @@ export default function SellerDashboard({ user }: Props) {
               key={id}
               aria-current={section === id ? "page" : undefined}
               onClick={() => {
+                // Enter the loading state in the same render as the switch, so the new
+                // panel never mounts with stale data and then remounts (losing typed input).
+                if (id !== section) setLoading(true);
                 setSection(id);
                 setError("");
                 setNotice("");
@@ -585,7 +588,7 @@ export default function SellerDashboard({ user }: Props) {
             <div className="loading-lines" role="status" aria-label="Loading workspace"><span /><span /><span /></div>
           ) : (
             <>
-              {section === "overview" && overview && <OverviewPanel overview={overview} onNavigate={setSection} />}
+              {section === "overview" && overview && <OverviewPanel overview={overview} onNavigate={(id) => { if (id !== section) setLoading(true); setSection(id); }} />}
               {section === "products" && (
                 <ProductsPanel
                   products={products}

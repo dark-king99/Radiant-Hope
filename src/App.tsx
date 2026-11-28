@@ -3,16 +3,25 @@ import { rotationCredits } from "./data/homeRotations";
 import { experienceFor } from "./data/experiences";
 import { useLinkInterception, useRoute, type Route } from "./lib/router";
 import { StoreProvider, useRevealObserver, useStore } from "./lib/store";
+import { CinemaLayer } from "./lib/cinema";
 import { SiteFooter, SiteHeader } from "./components/store/Chrome";
 import HomePage from "./components/store/HomePage";
 import CategoryLandingPage from "./components/store/CategoryLandingPage";
 
-const ShopPage = lazy(() => import("./components/store/ShopPage"));
-const ProductDetail = lazy(() => import("./components/store/ProductDetail"));
-const CartPage = lazy(() => import("./components/CartPage"));
-const AccountPage = lazy(() => import("./components/AccountPage"));
-const AboutPage = lazy(() => import("./components/AboutPage"));
-const PoliciesPage = lazy(() => import("./components/PoliciesPage"));
+const pages = {
+  shop: () => import("./components/store/ShopPage"),
+  product: () => import("./components/store/ProductDetail"),
+  bag: () => import("./components/CartPage"),
+  account: () => import("./components/AccountPage"),
+  about: () => import("./components/AboutPage"),
+  policy: () => import("./components/PoliciesPage"),
+};
+const ShopPage = lazy(pages.shop);
+const ProductDetail = lazy(pages.product);
+const CartPage = lazy(pages.bag);
+const AccountPage = lazy(pages.account);
+const AboutPage = lazy(pages.about);
+const PoliciesPage = lazy(pages.policy);
 const SellerDashboard = lazy(() => import("./components/SellerDashboard"));
 
 /** Pages whose first screen is dark or full-bleed photography get a light, transparent header. */
@@ -48,6 +57,15 @@ function Shell() {
     if (next) document.title = next;
   }, [route]);
 
+  // Load the other storefront pages while the browser is idle, so a page transition
+  // never lands on a loading fallback.
+  useEffect(() => {
+    const load = () => Object.values(pages).forEach((page) => void page().catch(() => undefined));
+    const idle = (window as Window & { requestIdleCallback?: (callback: () => void) => number }).requestIdleCallback;
+    const handle = idle ? idle(load) : window.setTimeout(load, 1500);
+    return () => { if (!idle) window.clearTimeout(handle); };
+  }, []);
+
   if (route.name === "seller") {
     return (
       <Suspense fallback={<div className="page shell skeleton" style={{ height: "60vh" }} />}>
@@ -58,7 +76,8 @@ function Shell() {
 
   return (
     <>
-      <SiteHeader tone={headerTone(route)} activeCategory={route.name === "category" ? route.slug : undefined} />
+      <CinemaLayer />
+      <SiteHeader tone={headerTone(route)} activeCategory={route.name === "category" ? route.slug : undefined} revision={revision} />
       <Suspense fallback={<main id="main" className="page shell"><div className="skeleton" style={{ height: "60vh" }} aria-busy="true" /></main>}>
         {route.name === "home" && <HomePage />}
         {route.name === "category" && <CategoryLandingPage key={route.slug} slug={route.slug} query={route.query} />}

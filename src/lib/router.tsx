@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * A small history router for clean URLs:
@@ -78,27 +79,52 @@ function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function commit(update: () => void, scroll: { hash: string } | null) {
+type Transition = { finished: Promise<void> };
+
+/**
+ * Applies a route change inside a View Transition: the old page sinks back while the
+ * new one rises over it (see `::view-transition-*` in styles.css). React renders
+ * synchronously inside the transition so the "after" frame is the real new page.
+ * When the link holds a product photograph, that photograph becomes a shared element
+ * and flies into the product page's gallery.
+ */
+function commit(update: () => void, scroll: { hash: string } | null, source?: Element | null) {
+  const media = source?.closest("[data-vt]")?.querySelector<HTMLElement>("[data-vt-media]") ?? source?.querySelector<HTMLElement>("[data-vt-media]") ?? null;
+  const root = document.documentElement;
   const apply = () => {
     update();
     revision += 1;
-    listeners.forEach((listener) => listener());
+    root.classList.remove("vt-shared-source");
+    flushSync(() => listeners.forEach((listener) => listener()));
     if (!scroll) return;
-    requestAnimationFrame(() => {
-      if (scroll.hash) document.getElementById(decodeURIComponent(scroll.hash.slice(1)))?.scrollIntoView();
-      else window.scrollTo(0, 0);
-    });
+    if (scroll.hash) requestAnimationFrame(() => document.getElementById(decodeURIComponent(scroll.hash.slice(1)))?.scrollIntoView());
+    else window.scrollTo(0, 0);
   };
-  const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
-  if (doc.startViewTransition && !reducedMotion()) doc.startViewTransition(apply);
-  else apply();
+  const doc = document as Document & { startViewTransition?: (callback: () => void) => Transition };
+  if (!doc.startViewTransition || reducedMotion()) {
+    apply();
+    return;
+  }
+  if (media) {
+    // The current page's own gallery gives up the name for this one transition.
+    root.classList.add("vt-shared-source");
+    media.style.viewTransitionName = "product-media";
+  }
+  root.dataset.vt = media ? "product" : "page";
+  const transition = doc.startViewTransition(apply);
+  void transition.finished.finally(() => {
+    delete root.dataset.vt;
+    if (media) media.style.removeProperty("view-transition-name");
+    root.classList.remove("vt-shared-source");
+  });
 }
 
-export function navigate(to: string, options: { replace?: boolean; scroll?: boolean } = {}): void {
+export function navigate(to: string, options: { replace?: boolean; scroll?: boolean; source?: Element | null } = {}): void {
   const destination = new URL(to, window.location.href);
   commit(
     () => window.history[options.replace ? "replaceState" : "pushState"](null, "", destination),
     options.scroll === false ? null : { hash: destination.hash },
+    options.source,
   );
 }
 
@@ -142,10 +168,10 @@ export function useLinkInterception(): void {
         document.getElementById(decodeURIComponent(destination.hash.slice(1)))?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth" });
         return;
       }
-      navigate(redirect ?? destination.href);
+      navigate(redirect ?? destination.href, { source: link });
     }
     function onPop() {
-      commit(() => undefined, null);
+      commit(() => undefined, null); // the browser restores the scroll position
     }
     document.addEventListener("click", onClick);
     window.addEventListener("popstate", onPop);

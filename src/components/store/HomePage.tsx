@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { apiRequest, errorMessage, publishedLabel, type HomeData, type StoreProduct } from "../../lib/api";
-import { Frame, Picture } from "../../lib/media";
+import { errorMessage, fetchCached, landingUrl, peek, prefetch, publishedLabel, rememberProduct, type HomeData, type StoreProduct } from "../../lib/api";
+import { Frame } from "../../lib/media";
+import { categorySet, imageSets } from "../../data/imageSets";
+import Slideshow from "./Slideshow";
 import { categoryPath, productPath } from "../../lib/router";
 import { useParallax, useStore } from "../../lib/store";
 import { experienceFor } from "../../data/experiences";
@@ -22,12 +24,12 @@ function splitHeadline(text: string): string[] {
 
 export default function HomePage() {
   const { storefront } = useStore();
-  const [data, setData] = useState<HomeData | null>(null);
+  const [data, setData] = useState<HomeData | null>(() => peek<HomeData>("/api/home") ?? null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    apiRequest<HomeData>("/api/home")
+    fetchCached<HomeData>("/api/home")
       .then((result) => active && setData(result))
       .catch((requestError) => active && setError(errorMessage(requestError)));
     return () => { active = false; };
@@ -38,7 +40,9 @@ export default function HomePage() {
   const lead = typeof storefront.heroDescription === "string" && storefront.heroDescription
     ? storefront.heroDescription
     : "Discover thoughtfully selected essentials for your lifestyle. Find something that inspires confidence, comfort, and a little more joy in everyday living.";
-  const heroImage = typeof storefront.heroImage === "string" && storefront.heroImage ? storefront.heroImage : "/images/store-story.jpg";
+  const heroSlides = typeof storefront.heroImage === "string" && storefront.heroImage
+    ? [{ src: storefront.heroImage, alt: "Radiant Hope Store." }, ...imageSets.home.slice(1)]
+    : imageSets.home;
 
   const layout = Array.isArray(storefront.homepageSections) ? (storefront.homepageSections as Array<{ id: string; visible?: boolean }>) : null;
   const order = (id: string): CSSProperties | undefined => {
@@ -49,7 +53,7 @@ export default function HomePage() {
   const visible = (id: string) => !layout || layout.find((item) => item?.id === id)?.visible !== false;
 
   const sections: Record<string, ReactNode> = {
-    hero: <HomeHero headline={headline} lead={lead} image={heroImage} data={data} />,
+    hero: <HomeHero headline={headline} lead={lead} slides={heroSlides} data={data} />,
     story: <Story />,
     categories: <Discover data={data} />,
     newArrivals: <Arrivals data={data} error={error} />,
@@ -69,14 +73,14 @@ export default function HomePage() {
   );
 }
 
-function HomeHero({ headline, lead, image, data }: { headline: string; lead: string; image: string; data: HomeData | null }) {
+function HomeHero({ headline, lead, slides, data }: { headline: string; lead: string; slides: typeof imageSets.home; data: HomeData | null }) {
   const media = useRef<HTMLDivElement>(null);
   useParallax(media, 0.12);
   const spotlight = data?.spotlight;
   return (
     <section className="home-hero sunrise" aria-labelledby="home-title" data-hour="dawn">
       <div className="home-hero__media sunrise__media" ref={media}>
-        <Picture src={image} alt="Morning light falling into a calm living room." sizes="100vw" priority />
+        <Slideshow slides={slides} label="Radiant Hope — scenes from everyday life" sizes="100vw" priority controls="full" lens={false} hoverAdvance={false} className="home-hero__slideshow" />
       </div>
       {spotlight && <HeroSpotlight product={spotlight.product} source={spotlight.source} />}
       <div className="shell home-hero__content">
@@ -98,9 +102,10 @@ function HomeHero({ headline, lead, image, data }: { headline: string; lead: str
 
 function HeroSpotlight({ product, source }: { product: StoreProduct; source: "AUTOMATIC" | "PINNED" | "PROMOTION" }) {
   const image = product.images[0];
+  rememberProduct(product);
   return (
-    <a className="hero-spotlight sunrise__fade" href={productPath(product.slug)} aria-label={`${product.name}, ${product.category.name}`}>
-      {image && <Frame src={image.url} alt="" sizes="84px" priority />}
+    <a className="hero-spotlight sunrise__fade" href={productPath(product.slug)} aria-label={`${product.name}, ${product.category.name}`} data-vt data-cursor="View">
+      {image && <span data-vt-media style={{ display: "block" }}><Frame src={image.url} alt="" sizes="84px" priority /></span>}
       <span>
         <SourceBadge source={source} />
         <strong>{product.name}</strong>
@@ -129,8 +134,8 @@ function Story() {
           <a className="text-link" href="/about" data-reveal>Read the full story <ArrowIcon /></a>
         </div>
         <div className="story__images">
-          <Frame src="/images/rotations/story-3.jpg" alt="A bright, calm living space." sizes="(max-width: 900px) 60vw, 30vw" reveal />
-          <Frame src="/images/rotations/story-2.jpg" alt="Morning light across a home interior." sizes="(max-width: 900px) 40vw, 20vw" reveal />
+          <div data-reveal="image"><Slideshow slides={imageSets.story} label="Scenes from home" sizes="(max-width: 900px) 60vw, 30vw" className="story__slides" cursor="Begin" /></div>
+          <div data-reveal="image" data-delay="1"><Slideshow slides={imageSets.offer} label="Everyday goods" sizes="(max-width: 900px) 40vw, 20vw" offset={2500} transition="fade" className="story__slides story__slides--small" /></div>
         </div>
       </div>
     </section>
@@ -152,8 +157,23 @@ function Discover({ data }: { data: HomeData | null }) {
             const experience = experienceFor(category.slug, category.name, category.description);
             const latest = category.spotlight?.product;
             return (
-              <a className="discover-tile zoom-host" href={categoryPath(category.slug)} key={category.id} data-reveal data-delay={String(index % 3)}>
-                <Frame src={category.imageUrl && !category.imageUrl.endsWith(`/${category.slug}.jpg`) ? category.imageUrl : experience.tile.src} alt={experience.tile.alt} sizes={index === 4 ? "100vw" : "(max-width: 900px) 80vw, 50vw"} zoom />
+              <a
+                className="discover-tile"
+                href={categoryPath(category.slug)}
+                key={category.id}
+                data-reveal
+                data-delay={String(index % 3)}
+                data-cursor="Explore"
+                onPointerEnter={() => prefetch(landingUrl(category.slug))}
+                onFocus={() => prefetch(landingUrl(category.slug))}
+              >
+                <Slideshow
+                  slides={category.imageUrl && !category.imageUrl.endsWith(`/${category.slug}.jpg`) ? [{ src: category.imageUrl, alt: experience.tile.alt }, ...categorySet(category.slug).slice(1)] : categorySet(category.slug)}
+                  label={`${category.name} scenes`}
+                  sizes={index === 4 ? "100vw" : "(max-width: 900px) 80vw, 50vw"}
+                  offset={600 + index * 900}
+                  className="discover-tile__media"
+                />
                 {latest && (
                   <span className="discover-tile__latest">
                     {latest.images[0] && <Frame src={latest.images[0].url} alt="" sizes="30px" />}
@@ -200,9 +220,9 @@ function Arrivals({ data, error }: { data: HomeData | null; error: string }) {
         )}
         {lead && (
           <div className="arrivals__layout">
-            <a className="arrivals__lead zoom-host" href={productPath(lead.slug)} style={{ textDecoration: "none" }}>
+            <a className="arrivals__lead zoom-host" href={productPath(lead.slug)} style={{ textDecoration: "none" }} data-vt data-cursor="View" ref={() => rememberProduct(lead)}>
               {data?.spotlight && <SourceBadge source={data.spotlight.source} />}
-              {lead.images[0] && <Frame src={lead.images[0].url} alt={lead.images[0].alt} sizes="(max-width: 900px) 100vw, 50vw" zoom reveal />}
+              {lead.images[0] && <span data-vt-media style={{ display: "block" }}><Frame src={lead.images[0].url} alt={lead.images[0].alt} sizes="(max-width: 900px) 100vw, 50vw" zoom reveal lens /></span>}
               <span className="product-card__meta" style={{ color: "var(--ink-muted)" }}>
                 <span className="meta">{lead.category.parent?.name ?? lead.category.name} · {publishedLabel(lead.publishedAt)}</span>
                 <Price product={lead} />

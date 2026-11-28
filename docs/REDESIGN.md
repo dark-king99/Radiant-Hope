@@ -36,12 +36,36 @@ directly against full-bleed photography, quiet chrome around loud imagery, one s
   (Latest arrival / Featured by the store / Limited campaign), `ProductCard` (4:5 photo,
   quiet meta row, serif name, quick add / quick view), `Frame` + `Picture` (responsive WebP,
   reserved aspect ratio), header, footer with newsletter, menu sheet, search overlay, toast.
-- **Motion** (`src/styles.css`, "Reveal motion" and "Sunrise") — one authored entrance per page:
-  the hero photograph rises from the horizon line (clip-path), headline lines rise, the rest
-  fades. Sections reveal once on scroll; photographs zoom 1.035 on hover (pointer devices only);
-  buttons press to 0.97; page changes use a short View Transition cross-fade. Hero parallax is
-  transform-only and capped. `prefers-reduced-motion` removes all movement and keeps opacity.
-  Nothing delays interaction: links and buttons work from the first frame.
+- **Motion** — see "Cinema" below.
+
+## Cinema (motion)
+
+Code: `src/components/store/Slideshow.tsx`, `src/lib/cinema.tsx`, `src/cinema.css`,
+`src/lib/router.tsx` (page transitions), `src/data/imageSets.ts`.
+
+- **Six-image sets, five seconds each.** Home hero, story, the five category tiles, the market band,
+  the golden-hour room, sign-in and About each play a six-image set. Each frame drifts slowly
+  (Ken Burns) and the next *rises* over it from the bottom edge with a gold horizon line riding the
+  wipe; small frames dissolve through a focus pull instead. Images load just before they are
+  needed. A thin progress bar shows the rhythm.
+- **Category hero reels.** The big frame on Clothing, Bodycare and Footwear is a reel of the newest
+  arrivals (spotlight first), padded to six with the category's atmosphere. Product frames carry a
+  caption naming the product and link to it.
+- **The cursor.** Touching a slideshow plays its next scene at once. Photographs drift against the
+  cursor and a soft light follows it (the "lens"); product cards lift and reveal their second photo;
+  the touched category tile comes forward while the others fall into shadow; buttons lean toward
+  the cursor and a fill sweeps across; a gold cursor ring trails the pointer and names what it is
+  over ("View", "Explore").
+- **Navigation.** Hovering a category in the header drops a dark preview panel: the hour, the
+  two-tone headline, three photographs rising in sequence and the newest arrival. Page changes are
+  View Transitions: the old page sinks back into the dark while the new one rises over it; the header
+  stays in place. Opening a product from a card flies its photograph into the product page's
+  gallery. Pages open instantly from a cache warmed on hover.
+- **Restraint.** One switch (the pause button on any large slideshow) pauses every slideshow;
+  slideshows also pause off-screen, in background tabs and during keyboard focus. Cursor effects run
+  only for mouse pointers. Under `prefers-reduced-motion` slideshows start paused, wipes become
+  simple fades, and the lens, magnetism, cursor ring and page transitions are off. Nothing delays a
+  click: links and buttons work during every animation.
 
 ## Dynamic spotlight
 
@@ -75,6 +99,7 @@ Code: `server/catalog.ts` (rules), `server/routes/store.ts` (public), `server/ro
 | 10 Backend | Spotlight model + rules + seller API; public serializer (fixes cost price leaking to shoppers); subcategory-aware filtering; specifications; namespaced subcategory slugs; newsletter; profile & password endpoints | All existing endpoints and permissions | Checkout stays disabled until a payment provider is verified (unchanged) |
 | 11 Motion | Sunrise entrance, reveals, hover, press, toast, menu sheet, view transitions, reduced motion | — | — |
 | 12–13 Testing | `tests/spotlight.test.ts` (10-step scenario × 5 categories, archive fallback, subcategories), `e2e/` Playwright suite (navigation, search, filter, sort, PDP, bag, quick view, customer account, seller publish → pin → restore through the UI, reduced motion, keyboard, overflow at 1440 / 834 / Pixel 7) | Existing API tests (one flaky test fixed — it shared the database with parallel files) | — |
+| 15 Cinema | Six-image 5-second slideshows on every image set, category reels, cursor lens / magnetism / ring, navigation preview, View Transition page changes with a shared product photograph, hover prefetch; `e2e/cinema.spec.ts` | All shopping flows (re-verified) | — |
 | 14 Refinement | Production bundle fixed (Vite was inheriting `NODE_ENV=development` from `.env`: 555 kB → 291 kB), photography upgraded to 1600px with WebP srcsets | — | Replace the temporary Unsplash stand-ins with real store photography |
 
 ## Running it

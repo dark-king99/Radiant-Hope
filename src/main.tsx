@@ -4,6 +4,7 @@ import App from "./App";
 import "./app-pages.css";
 import "./policies.css";
 import "./storefront-pages.css";
+import "./cinema.css";
 
 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
   document.documentElement.classList.add("motion-on");

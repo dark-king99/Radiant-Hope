@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Menu, Search, ShoppingBag, UserRound, X } from "lucide-react";
-import { apiRequest, errorMessage } from "../../lib/api";
+import { apiRequest, errorMessage, landingUrl, peek, prefetch, type LandingData } from "../../lib/api";
+import { Frame } from "../../lib/media";
+import { categorySet } from "../../data/imageSets";
+import { ArrowIcon } from "./ui";
 import { categoryPath, navigate } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { experienceFor } from "../../data/experiences";
@@ -10,13 +13,30 @@ import { experienceFor } from "../../data/experiences";
  * visitor scrolls past the first screen. It tucks away while scrolling down and
  * returns on any upward scroll, so it never competes with the photography.
  */
-export function SiteHeader({ tone, activeCategory }: { tone: "light" | "dark"; activeCategory?: string }) {
+export function SiteHeader({ tone, activeCategory, revision }: { tone: "light" | "dark"; activeCategory?: string; revision: number }) {
   const { categories, cartCount, cartBump, user } = useStore();
   const [solid, setSolid] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const closeTimer = useRef(0);
+  // After a click, the browser re-sends hover to the link under a still cursor once the
+  // page transition ends; ignore that until the cursor genuinely leaves the link.
+  const suppressed = useRef<string | null>(null);
   const topLevel = categories.filter((category) => !category.parentId);
+
+  const openPreview = (slug: string) => {
+    window.clearTimeout(closeTimer.current);
+    if (suppressed.current === slug) return;
+    suppressed.current = null;
+    prefetch(landingUrl(slug));
+    if (window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 901px)").matches) setPreview(slug);
+  };
+  const closePreview = (delay = 140) => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => setPreview(null), delay);
+  };
 
   useEffect(() => {
     let last = window.scrollY;
@@ -35,10 +55,15 @@ export function SiteHeader({ tone, activeCategory }: { tone: "light" | "dark"; a
     return () => window.removeEventListener("scroll", onScroll);
   }, [tone]);
 
+  // Any route change closes the preview.
+  useEffect(() => {
+    setPreview(null);
+  }, [activeCategory, revision]);
+
   useEffect(() => {
     document.body.style.overflow = menuOpen || searchOpen ? "hidden" : "";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setMenuOpen(false); setSearchOpen(false); }
+      if (event.key === "Escape") { setMenuOpen(false); setSearchOpen(false); setPreview(null); }
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
@@ -47,12 +72,34 @@ export function SiteHeader({ tone, activeCategory }: { tone: "light" | "dark"; a
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="site-header" data-tone={tone} data-solid={solid || menuOpen ? "true" : "false"} data-hidden={hidden && !menuOpen ? "true" : "false"}>
+      <header
+        className="site-header"
+        data-tone={tone}
+        data-solid={solid || menuOpen ? "true" : "false"}
+        data-hidden={hidden && !menuOpen && !preview ? "true" : "false"}
+        data-preview={preview ? "true" : "false"}
+        onPointerLeave={() => { if (!document.documentElement.dataset.vt) closePreview(); }}
+      >
         <div className="shell site-header__inner">
           <a className="wordmark" href="/" aria-label="Radiant Hope Store, home">Radiant Hope</a>
           <nav className="category-nav" aria-label="Shop by category">
             {topLevel.map((category) => (
-              <a className="nav-link" key={category.id} href={categoryPath(category.slug)} aria-current={activeCategory === category.slug ? "page" : undefined}>
+              <a
+                className="nav-link"
+                key={category.id}
+                href={categoryPath(category.slug)}
+                aria-current={activeCategory === category.slug ? "page" : undefined}
+                data-preview-active={preview === category.slug ? "true" : undefined}
+                // Real pointer movement only: browsers re-send enter/leave after a page
+                // transition, which must not reopen the panel under a resting cursor.
+                onPointerMove={(event) => { if (event.pointerType === "mouse" && preview !== category.slug) openPreview(category.slug); }}
+                onFocus={() => prefetch(landingUrl(category.slug))}
+                onPointerLeave={() => {
+                  if (document.documentElement.dataset.vt) return;
+                  if (suppressed.current === category.slug) suppressed.current = null;
+                }}
+                onClick={() => { suppressed.current = category.slug; setPreview(null); }}
+              >
                 {category.name}
               </a>
             ))}
@@ -73,7 +120,31 @@ export function SiteHeader({ tone, activeCategory }: { tone: "light" | "dark"; a
             </button>
           </div>
         </div>
+        <div className="nav-preview" data-open={preview ? "true" : "false"} aria-hidden="true" onPointerEnter={() => window.clearTimeout(closeTimer.current)}>
+          {topLevel.map((category) => {
+            const experience = experienceFor(category.slug, category.name, category.description);
+            const latest = peek<LandingData>(landingUrl(category.slug))?.spotlight?.product;
+            return (
+              <div className="nav-preview__layer shell" key={category.id} data-active={preview === category.slug ? "true" : "false"}>
+                <a className="nav-preview__copy" href={categoryPath(category.slug)} tabIndex={-1} onClick={() => setPreview(null)}>
+                  <span className="meta">{experience.hourLabel}</span>
+                  <span className="nav-preview__title">{experience.headline[0]} <em>{experience.headline[1]}</em></span>
+                  <span className="nav-preview__cta">Explore {category.name.toLowerCase()} <ArrowIcon /></span>
+                  {latest && <span className="nav-preview__latest">New: {latest.name}</span>}
+                </a>
+                <div className="nav-preview__images">
+                  {categorySet(category.slug).slice(0, 3).map((slide, index) => (
+                    <a key={slide.src} href={categoryPath(category.slug)} tabIndex={-1} onClick={() => setPreview(null)} style={{ "--i": index } as React.CSSProperties}>
+                      <Frame src={slide.src} alt="" sizes="220px" zoom />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </header>
+      <div className="nav-preview-scrim" data-open={preview ? "true" : "false"} aria-hidden="true" />
 
       <div className="menu-sheet" id="menu-sheet" data-open={menuOpen} aria-hidden={!menuOpen} {...(!menuOpen ? { inert: true } : {})}>
         <div className="menu-sheet__top">

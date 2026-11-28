@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Heart, Plus } from "lucide-react";
-import { isInStock, isNew, type StoreProduct } from "../../lib/api";
-import { Frame } from "../../lib/media";
+import { isInStock, isNew, productUrl, prefetch, rememberProduct, type StoreProduct } from "../../lib/api";
+import { Picture } from "../../lib/media";
 import { productPath } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import QuickView from "./QuickView";
@@ -24,6 +24,8 @@ export default function ProductCard({ product, sizes = "(max-width: 640px) 50vw,
   const options = optionSummary(product);
   const singleVariant = product.variants.length === 1 ? product.variants[0] : null;
   const saved = wishlist.has(product.id);
+  const second = product.images[1];
+  rememberProduct(product);
 
   async function quickAdd() {
     if (singleVariant) {
@@ -36,10 +38,13 @@ export default function ProductCard({ product, sizes = "(max-width: 640px) 50vw,
   }
 
   return (
-    <article className="product-card zoom-host" data-reveal>
+    <article className="product-card zoom-host" data-reveal data-vt data-cursor="View" onPointerEnter={() => prefetch(productUrl(product.slug))}>
       <div style={{ position: "relative" }}>
         {image ? (
-          <Frame src={image.url} alt={image.alt} sizes={sizes} zoom priority={priority} frameClassName="product-card__media" />
+          <div className="frame frame--zoom product-card__media" data-lens="" data-cursor="View" data-vt-media data-has-second={second ? "true" : undefined}>
+            <Picture src={image.url} alt={image.alt} sizes={sizes} priority={priority} />
+            {second && <div className="product-card__second" aria-hidden="true"><Picture src={second.url} alt="" sizes={sizes} /></div>}
+          </div>
         ) : (
           <div className="frame product-card__media" aria-hidden="true" />
         )}
