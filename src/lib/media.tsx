@@ -44,15 +44,17 @@ export function Picture({ src, alt, sizes = "100vw", priority = false, className
   );
 }
 
-type FrameProps = PictureProps & { zoom?: boolean; reveal?: boolean; frameClassName?: string; frameStyle?: CSSProperties };
+type FrameProps = PictureProps & { zoom?: boolean; reveal?: boolean; lens?: boolean; cursor?: string; frameClassName?: string; frameStyle?: CSSProperties };
 
-/** A rounded, clipped image frame with optional hover zoom and scroll reveal. */
-export function Frame({ zoom = false, reveal = false, frameClassName = "", frameStyle, ...picture }: FrameProps) {
+/** A rounded, clipped image frame: optional hover zoom, cursor lens (drift + light) and scroll reveal. */
+export function Frame({ zoom = false, reveal = false, lens = zoom, cursor, frameClassName = "", frameStyle, ...picture }: FrameProps) {
   return (
     <div
       className={`frame${zoom ? " frame--zoom" : ""} ${frameClassName}`.trim()}
       style={frameStyle}
       data-reveal={reveal ? "image" : undefined}
+      data-lens={lens ? "" : undefined}
+      data-cursor={cursor}
     >
       <Picture {...picture} />
     </div>

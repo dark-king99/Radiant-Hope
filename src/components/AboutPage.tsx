@@ -1,4 +1,5 @@
-import { Frame } from "../lib/media";
+import Slideshow from "./store/Slideshow";
+import { imageSets } from "../data/imageSets";
 import { ArrowIcon } from "./store/ui";
 
 export default function AboutPage() {
@@ -12,7 +13,7 @@ export default function AboutPage() {
             <span className="sunrise__line" style={{ "--i": 1 } as React.CSSProperties}><span><em>sunrise.</em></span></span>
           </h1>
           <p className="lead sunrise__fade">The story behind Radiant Hope Store — and why every product here is chosen the way it is.</p>
-          <Frame src="/images/rotations/story-5.jpg" alt="Morning light across a quiet home." sizes="100vw" priority frameClassName="sunrise__media" frameStyle={{ aspectRatio: "16 / 7", marginTop: 24, borderRadius: "var(--radius) var(--radius) 0 0" }} />
+          <Slideshow slides={[imageSets.story[3], ...imageSets.story.filter((_, index) => index !== 3)]} label="Scenes from home" sizes="100vw" priority controls="full" className="sunrise__media" style={{ aspectRatio: "16 / 7", marginTop: 24, borderRadius: "var(--radius) var(--radius) 0 0" }} />
         </div>
       </section>
       <section className="section story" data-hour="noon" aria-labelledby="about-story">

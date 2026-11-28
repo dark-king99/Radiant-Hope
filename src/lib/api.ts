@@ -197,3 +197,41 @@ export function formatMoney(cents: number, currency: string): string {
     return `${(cents / 100).toFixed(2)} ${currency}`;
   }
 }
+
+/* ---------- Stale-while-revalidate cache, so page transitions render instantly ---------- */
+
+const responses = new Map<string, unknown>();
+const inflight = new Map<string, Promise<unknown>>();
+
+/** The last response for a GET, if any — used as the first render of a page. */
+export function peek<T>(url: string): T | undefined {
+  return responses.get(url) as T | undefined;
+}
+
+/** GET with the response remembered for the next visit (callers still refresh). */
+export function fetchCached<T>(url: string): Promise<T> {
+  const pending = inflight.get(url) as Promise<T> | undefined;
+  if (pending) return pending;
+  const request = apiRequest<T>(url)
+    .then((value) => { responses.set(url, value); return value; })
+    .finally(() => inflight.delete(url));
+  inflight.set(url, request);
+  return request;
+}
+
+/** Warm the cache when a visitor shows intent (hovering a link). */
+export function prefetch(url: string): void {
+  if (!responses.has(url) && !inflight.has(url)) void fetchCached(url).catch(() => undefined);
+}
+
+const previews = new Map<string, StoreProduct>();
+/** Cards register what they show, so a product page can open on it immediately. */
+export function rememberProduct(product: StoreProduct): void {
+  if (!previews.has(product.slug)) previews.set(product.slug, product);
+}
+export function productPreview(slug: string): StoreProduct | null {
+  return previews.get(slug) ?? null;
+}
+
+export const landingUrl = (slug: string) => `/api/categories/${encodeURIComponent(slug)}/landing`;
+export const productUrl = (slug: string) => `/api/products/${encodeURIComponent(slug)}`;

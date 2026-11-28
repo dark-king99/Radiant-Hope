@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { apiRequest, errorMessage, publishedLabel, type LandingData, type Spotlight, type StoreProduct } from "../../lib/api";
+import { apiRequest, errorMessage, fetchCached, landingUrl, peek, publishedLabel, rememberProduct, type LandingData, type Spotlight, type StoreProduct } from "../../lib/api";
+import { categorySet, productReel } from "../../data/imageSets";
+import Slideshow from "./Slideshow";
 import { Frame } from "../../lib/media";
 import { categoryPath, productPath, setQuery } from "../../lib/router";
 import { useParallax, useStore } from "../../lib/store";
@@ -7,7 +9,7 @@ import { experienceFor, type Experience } from "../../data/experiences";
 import ProductCard from "./ProductCard";
 import { ArrowIcon, optionSummary, Price, RisingLines, SourceBadge } from "./ui";
 
-type HeroProps = { experience: Experience; spotlight: Spotlight | null; arrivals: StoreProduct[]; name: string };
+type HeroProps = { experience: Experience; spotlight: Spotlight | null; arrivals: StoreProduct[]; name: string; slug: string };
 
 /**
  * One landing page for every category. The hero composition and "hour of the day"
@@ -15,14 +17,13 @@ type HeroProps = { experience: Experience; spotlight: Spotlight | null; arrivals
  * database (newest published, or the seller's pin / campaign).
  */
 export default function CategoryLandingPage({ slug, query }: { slug: string; query: URLSearchParams }) {
-  const [data, setData] = useState<LandingData | null>(null);
+  const [data, setData] = useState<LandingData | null>(() => peek<LandingData>(landingUrl(slug)) ?? null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    setData(null);
     setError("");
-    apiRequest<LandingData>(`/api/categories/${encodeURIComponent(slug)}/landing`)
+    fetchCached<LandingData>(landingUrl(slug))
       .then((result) => {
         if (!active) return;
         setData(result);
@@ -46,7 +47,7 @@ export default function CategoryLandingPage({ slug, query }: { slug: string; que
     );
   }
 
-  const heroProps: HeroProps = { experience, spotlight: data?.spotlight ?? null, arrivals: data?.newArrivals ?? [], name: data?.category.name ?? "" };
+  const heroProps: HeroProps = { experience, spotlight: data?.spotlight ?? null, arrivals: data?.newArrivals ?? [], name: data?.category.name ?? "", slug };
   return (
     <main id="main" data-hour={experience.hour}>
       {!data ? (
@@ -97,17 +98,19 @@ function SpotInfo({ spotlight, experience, compact = false }: { spotlight: Spotl
   );
 }
 
-function SpotImage({ spotlight, experience, className, sizes, frameStyle }: { spotlight: Spotlight | null; experience: Experience; className: string; sizes: string; frameStyle?: React.CSSProperties }) {
-  const image = spotlight?.product.images[0];
+/** The hero's main frame: a reel of the newest arrivals (spotlight first), padded with the category's atmosphere. */
+function SpotImage({ spotlight, arrivals, slug, className, sizes, frameStyle }: { spotlight: Spotlight | null; arrivals: StoreProduct[]; slug: string; className: string; sizes: string; frameStyle?: React.CSSProperties }) {
+  const products = spotlight ? [spotlight.product, ...arrivals.filter((item) => item.id !== spotlight.product.id)] : arrivals;
+  products.forEach(rememberProduct);
   return (
-    <a className={`${className} zoom-host sunrise__media`} href={spotlight ? productPath(spotlight.product.slug) : undefined} aria-label={spotlight ? `View ${spotlight.product.name}` : undefined} style={{ display: "block", ...frameStyle }} tabIndex={spotlight ? undefined : -1}>
-      <Frame src={image?.url ?? experience.scene.src} alt={image?.alt ?? experience.scene.alt} sizes={sizes} priority zoom frameStyle={{ height: "100%", borderRadius: "inherit" }} />
-    </a>
+    <div className={`${className} sunrise__media`} style={{ display: "block", ...frameStyle }} data-vt>
+      <Slideshow slides={productReel(products, slug)} label="New arrivals" sizes={sizes} priority vtMedia cursor="View" style={{ height: "100%", borderRadius: "inherit" }} />
+    </div>
   );
 }
 
 /* 1 — Clothing: a fashion editorial. Oversized type runs across the newest piece. */
-function EditorialHero({ experience, spotlight }: HeroProps) {
+function EditorialHero({ experience, spotlight, arrivals, slug }: HeroProps) {
   const [first, second] = experience.headline;
   const [a, ...b] = first.split(" ");
   return (
@@ -118,7 +121,7 @@ function EditorialHero({ experience, spotlight }: HeroProps) {
           <span className="sunrise__line indent" style={{ "--i": 1 } as React.CSSProperties}><span>{b.join(" ")}</span> </span>
           <span className="sunrise__line" style={{ "--i": 2 } as React.CSSProperties}><span><em>{second}</em></span></span>
         </h1>
-        <SpotImage spotlight={spotlight} experience={experience} className="frame cat-hero__product" sizes="(max-width: 900px) 100vw, 42vw" />
+        <SpotImage spotlight={spotlight} arrivals={arrivals} slug={slug} className="cat-hero__product" sizes="(max-width: 900px) 100vw, 42vw" />
         <div className="cat-hero__side">
           <p className="lead sunrise__fade">{experience.lead}</p>
           <SpotInfo spotlight={spotlight} experience={experience} />
@@ -129,12 +132,12 @@ function EditorialHero({ experience, spotlight }: HeroProps) {
 }
 
 /* 2 — Food & groceries: the market at morning. A wide band of produce, then the newest find. */
-function MarketHero({ experience, spotlight }: HeroProps) {
+function MarketHero({ experience, spotlight, slug }: HeroProps) {
   const image = spotlight?.product.images[0];
   return (
     <section className="cat-hero cat-hero--market sunrise" aria-labelledby="cat-title">
       <div className="shell">
-        <Frame src={experience.scene.src} alt={experience.scene.alt} sizes="100vw" priority frameClassName="cat-hero__band sunrise__media" />
+        <Slideshow slides={categorySet(slug)} label={`${experience.hourLabel} scenes`} sizes="100vw" priority controls="full" className="cat-hero__band sunrise__media" cursor="Market" />
         <div className="cat-hero__grid">
           <h1 id="cat-title" className="display">
             <RisingLines lines={experience.headline[0].split(". ").map((part, index, all) => (index < all.length - 1 ? `${part}.` : part))} accentFrom={1} />
@@ -143,8 +146,8 @@ function MarketHero({ experience, spotlight }: HeroProps) {
           <div className="cat-hero__right">
             <div className="spot-card">
               {spotlight && image ? (
-                <a href={productPath(spotlight.product.slug)} className="zoom-host" aria-label={`View ${spotlight.product.name}`}>
-                  <Frame src={image.url} alt={image.alt} sizes="200px" priority zoom />
+                <a href={productPath(spotlight.product.slug)} className="zoom-host" aria-label={`View ${spotlight.product.name}`} data-vt data-cursor="View" ref={() => rememberProduct(spotlight.product)}>
+                  <span data-vt-media style={{ display: "block" }}><Frame src={image.url} alt={image.alt} sizes="200px" priority zoom /></span>
                 </a>
               ) : <Frame src="/images/rotations/food-2.jpg" alt="" sizes="200px" />}
               <SpotInfo spotlight={spotlight} experience={experience} compact />
@@ -158,7 +161,7 @@ function MarketHero({ experience, spotlight }: HeroProps) {
 }
 
 /* 3 — Bodycare: the quiet hour. One still-life, centred, with the headline either side. */
-function StillHero({ experience, spotlight }: HeroProps) {
+function StillHero({ experience, spotlight, arrivals, slug }: HeroProps) {
   return (
     <section className="cat-hero cat-hero--still sunrise" aria-labelledby="cat-title">
       <div className="shell cat-hero__grid">
@@ -166,7 +169,7 @@ function StillHero({ experience, spotlight }: HeroProps) {
           <h1 id="cat-title" className="display"><RisingLines lines={[experience.headline[0]]} accentFrom={9} /><span className="sr-only"> {experience.headline[1]}</span></h1>
           <p className="lead sunrise__fade">{experience.lead}</p>
         </div>
-        <SpotImage spotlight={spotlight} experience={experience} className="frame cat-hero__arch" sizes="(max-width: 900px) 78vw, 30vw" />
+        <SpotImage spotlight={spotlight} arrivals={arrivals} slug={slug} className="cat-hero__arch" sizes="(max-width: 900px) 78vw, 30vw" />
         <div className="cat-hero__right">
           <p className="display" aria-hidden="true" style={{ fontSize: "clamp(3.2rem, 1rem + 6.4vw, 8rem)" }}><RisingLines lines={[experience.headline[1]]} accentFrom={0} /></p>
           <SpotInfo spotlight={spotlight} experience={experience} />
@@ -177,14 +180,14 @@ function StillHero({ experience, spotlight }: HeroProps) {
 }
 
 /* 4 — Household: golden hour at home. A full room, and a warm panel holding the newest piece. */
-function RoomHero({ experience, spotlight }: HeroProps) {
+function RoomHero({ experience, spotlight, slug }: HeroProps) {
   const scene = useRef<HTMLDivElement>(null);
   useParallax(scene, 0.1);
   const image = spotlight?.product.images[0];
   return (
     <section className="cat-hero cat-hero--room sunrise" aria-labelledby="cat-title">
       <div ref={scene} className="frame cat-hero__scene sunrise__media">
-        <Frame src={experience.scene.src} alt={experience.scene.alt} sizes="100vw" priority frameStyle={{ height: "100%", borderRadius: 0 }} />
+        <Slideshow slides={categorySet(slug)} label={`${experience.hourLabel} scenes`} sizes="100vw" priority controls="full" lens={false} hoverAdvance={false} style={{ height: "100%", borderRadius: 0 }} />
       </div>
       <div className="shell">
         <div className="cat-hero__panel">
@@ -192,7 +195,7 @@ function RoomHero({ experience, spotlight }: HeroProps) {
           <p className="lead sunrise__fade">{experience.lead}</p>
           <div className="spot-row">
             {spotlight && image ? (
-              <a href={productPath(spotlight.product.slug)} aria-label={`View ${spotlight.product.name}`}><Frame src={image.url} alt={image.alt} sizes="96px" /></a>
+              <a href={productPath(spotlight.product.slug)} aria-label={`View ${spotlight.product.name}`} data-vt data-cursor="View" ref={() => rememberProduct(spotlight.product)}><span data-vt-media style={{ display: "block" }}><Frame src={image.url} alt={image.alt} sizes="96px" zoom /></span></a>
             ) : <span />}
             <SpotInfo spotlight={spotlight} experience={experience} compact />
           </div>
@@ -203,12 +206,12 @@ function RoomHero({ experience, spotlight }: HeroProps) {
 }
 
 /* 5 — Footwear: evening, movement. Type in stride, the newest pair at an angle, a strip of arrivals. */
-function EveningHero({ experience, spotlight, arrivals }: HeroProps) {
+function EveningHero({ experience, spotlight, arrivals, slug }: HeroProps) {
   return (
     <section className="cat-hero cat-hero--evening sunrise" aria-labelledby="cat-title">
       <div className="shell cat-hero__grid">
         <h1 id="cat-title" className="display"><RisingLines lines={experience.headline} accentFrom={1} /></h1>
-        <SpotImage spotlight={spotlight} experience={experience} className="frame cat-hero__product" sizes="(max-width: 900px) 82vw, 46vw" />
+        <SpotImage spotlight={spotlight} arrivals={arrivals} slug={slug} className="cat-hero__product" sizes="(max-width: 900px) 82vw, 46vw" />
         <div className="cat-hero__side">
           <div className="cat-hero__side-row">
             <p className="lead sunrise__fade">{experience.lead}</p>
@@ -219,8 +222,8 @@ function EveningHero({ experience, spotlight, arrivals }: HeroProps) {
               <p className="meta muted" style={{ marginBottom: 12 }}>Also new this week</p>
               <div className="motion-strip">
                 {arrivals.slice(0, 3).map((product) => (
-                  <a key={product.id} href={productPath(product.slug)} className="zoom-host" aria-label={product.name}>
-                    {product.images[0] && <Frame src={product.images[0].url} alt="" sizes="128px" zoom />}
+                  <a key={product.id} href={productPath(product.slug)} className="zoom-host" aria-label={product.name} data-vt data-cursor="View" ref={() => rememberProduct(product)}>
+                    {product.images[0] && <span data-vt-media style={{ display: "block" }}><Frame src={product.images[0].url} alt="" sizes="128px" zoom /></span>}
                   </a>
                 ))}
               </div>

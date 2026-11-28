@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Heart } from "lucide-react";
-import { apiRequest, errorMessage, publishedLabel, type ProductReview, type StoreProduct } from "../../lib/api";
+import { errorMessage, fetchCached, peek, productPreview, productUrl, publishedLabel, type ProductReview, type StoreProduct } from "../../lib/api";
+import Slideshow from "./Slideshow";
 import { Picture } from "../../lib/media";
 import { categoryPath } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -13,26 +14,27 @@ type Detail = StoreProduct & { reviews: ProductReview[] };
 
 export default function ProductDetail({ slug }: { slug: string }) {
   const { addToBag, wishlist, toggleWishlist } = useStore();
-  const [product, setProduct] = useState<Detail | null>(null);
-  const [related, setRelated] = useState<StoreProduct[]>([]);
+  // Opens on what the previous page already knew (cached detail, or the card's preview),
+  // so the photograph can fly straight into place; full details refresh underneath.
+  const cached = peek<{ product: Detail; related: StoreProduct[] }>(productUrl(slug));
+  const preview = productPreview(slug);
+  const [product, setProduct] = useState<Detail | null>(() => cached?.product ?? (preview ? { ...preview, reviews: [] } : null));
+  const [related, setRelated] = useState<StoreProduct[]>(() => cached?.related ?? []);
   const [error, setError] = useState("");
-  const [variantId, setVariantId] = useState("");
+  const [variantId, setVariantId] = useState(() => (product ? firstAvailable(product.variants) : ""));
   const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setProduct(null);
     setError("");
-    setImageIndex(0);
-    setQuantity(1);
-    apiRequest<{ product: Detail; related: StoreProduct[] }>(`/api/products/${encodeURIComponent(slug)}`)
+    fetchCached<{ product: Detail; related: StoreProduct[] }>(productUrl(slug))
       .then((result) => {
         if (!active) return;
         setProduct(result.product);
         setRelated(result.related);
-        setVariantId(firstAvailable(result.product.variants));
+        setVariantId((current) => (result.product.variants.some((variant) => variant.id === current) ? current : firstAvailable(result.product.variants)));
         document.title = `${result.product.name} | Radiant Hope Store`;
       })
       .catch((requestError) => active && setError(errorMessage(requestError)));
@@ -66,7 +68,6 @@ export default function ProductDetail({ slug }: { slug: string }) {
   const variant = product.variants.find((item) => item.id === variantId);
   const stock = stockLevel(variant);
   const maxQuantity = variant ? Math.max(1, variant.stockQuantity - variant.reservedQuantity) : 1;
-  const image = product.images[imageIndex] ?? product.images[0];
   const specs = Object.entries(product.specifications ?? {}).filter(([, value]) => typeof value === "string" && value.trim());
   const saved = wishlist.has(product.id);
 
@@ -89,8 +90,20 @@ export default function ProductDetail({ slug }: { slug: string }) {
                 ))}
               </div>
             )}
-            <div className="frame gallery__main" style={{ gridColumn: product.images.length > 1 ? undefined : "1 / -1" }} key={image?.url}>
-              {image && <Picture src={image.url} alt={image.alt} sizes="(max-width: 900px) 100vw, 55vw" priority />}
+            <div className="gallery__main" style={{ gridColumn: product.images.length > 1 ? undefined : "1 / -1" }} data-vt-target>
+              <Slideshow
+                slides={product.images.map((item) => ({ src: item.url, alt: item.alt }))}
+                label={`${product.name} photographs`}
+                sizes="(max-width: 900px) 100vw, 55vw"
+                priority
+                index={imageIndex}
+                onIndexChange={setImageIndex}
+                holdOnInteract
+                hoverAdvance={false}
+                controls={product.images.length > 1 ? "full" : "none"}
+                cursor={product.images.length > 1 ? "Look closer" : undefined}
+                style={{ height: "100%" }}
+              />
             </div>
           </div>
 
