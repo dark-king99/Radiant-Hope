@@ -102,6 +102,10 @@ Code: `server/catalog.ts` (rules), `server/routes/store.ts` (public), `server/ro
 | 15 Cinema | Six-image 5-second slideshows on every image set, category reels, cursor lens / magnetism / ring, navigation preview, View Transition page changes with a shared product photograph, hover prefetch; `e2e/cinema.spec.ts` | All shopping flows (re-verified) | — |
 | 14 Refinement | Production bundle fixed (Vite was inheriting `NODE_ENV=development` from `.env`: 555 kB → 291 kB), photography upgraded to 1600px with WebP srcsets | — | Replace the temporary Unsplash stand-ins with real store photography |
 
+## Deploying
+
+Railway: see [DEPLOY-RAILWAY.md](DEPLOY-RAILWAY.md) (`railway.json` + `Dockerfile`).
+
 ## Running it
 
 ```bash
