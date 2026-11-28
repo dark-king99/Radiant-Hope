@@ -1,0 +1,412 @@
+{
+ "/images/bodycare.jpg": {
+  "h": 1800,
+  "stem": "bodycare",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/clothing.jpg": {
+  "h": 933,
+  "stem": "clothing",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ },
+ "/images/food.jpg": {
+  "h": 1050,
+  "stem": "food",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ },
+ "/images/footwear.jpg": {
+  "h": 1200,
+  "stem": "footwear",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-bodycare.jpg": {
+  "h": 1800,
+  "stem": "hero-bodycare",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-clothing-rack.jpg": {
+  "h": 1800,
+  "stem": "hero-clothing-rack",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-clothing.jpg": {
+  "h": 1800,
+  "stem": "hero-clothing",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-footwear.jpg": {
+  "h": 1800,
+  "stem": "hero-footwear",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-groceries.jpg": {
+  "h": 1800,
+  "stem": "hero-groceries",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/hero-household.jpg": {
+  "h": 1800,
+  "stem": "hero-household",
+  "w": 1200,
+  "widths": [
+   480,
+   960,
+   1200
+  ]
+ },
+ "/images/household.jpg": {
+  "h": 839,
+  "stem": "household",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ },
+ "/images/rotations/bodycare-2.jpg": {
+  "h": 1956,
+  "stem": "rotations-bodycare-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/bodycare-3.jpg": {
+  "h": 2400,
+  "stem": "rotations-bodycare-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/bodycare-4.jpg": {
+  "h": 1067,
+  "stem": "rotations-bodycare-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/bodycare-5.jpg": {
+  "h": 1067,
+  "stem": "rotations-bodycare-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/clothing-2.jpg": {
+  "h": 1200,
+  "stem": "rotations-clothing-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/clothing-3.jpg": {
+  "h": 1067,
+  "stem": "rotations-clothing-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/clothing-4.jpg": {
+  "h": 2000,
+  "stem": "rotations-clothing-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/clothing-5.jpg": {
+  "h": 2133,
+  "stem": "rotations-clothing-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/food-2.jpg": {
+  "h": 2400,
+  "stem": "rotations-food-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/food-3.jpg": {
+  "h": 1069,
+  "stem": "rotations-food-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/food-4.jpg": {
+  "h": 1067,
+  "stem": "rotations-food-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/food-5.jpg": {
+  "h": 2400,
+  "stem": "rotations-food-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/footwear-2.jpg": {
+  "h": 1067,
+  "stem": "rotations-footwear-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/footwear-3.jpg": {
+  "h": 1050,
+  "stem": "rotations-footwear-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/footwear-4.jpg": {
+  "h": 2400,
+  "stem": "rotations-footwear-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/footwear-5.jpg": {
+  "h": 2400,
+  "stem": "rotations-footwear-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/household-2.jpg": {
+  "h": 1067,
+  "stem": "rotations-household-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/household-3.jpg": {
+  "h": 1067,
+  "stem": "rotations-household-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/household-4.jpg": {
+  "h": 2398,
+  "stem": "rotations-household-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/household-5.jpg": {
+  "h": 2390,
+  "stem": "rotations-household-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/offer-2.jpg": {
+  "h": 1068,
+  "stem": "rotations-offer-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/offer-3.jpg": {
+  "h": 1067,
+  "stem": "rotations-offer-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/offer-4.jpg": {
+  "h": 1065,
+  "stem": "rotations-offer-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/offer-5.jpg": {
+  "h": 1600,
+  "stem": "rotations-offer-5",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/story-2.jpg": {
+  "h": 2400,
+  "stem": "rotations-story-2",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/story-3.jpg": {
+  "h": 1067,
+  "stem": "rotations-story-3",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/story-4.jpg": {
+  "h": 2400,
+  "stem": "rotations-story-4",
+  "w": 1600,
+  "widths": [
+   480,
+   960,
+   1600
+  ]
+ },
+ "/images/rotations/story-5.jpg": {
+  "h": 839,
+  "stem": "rotations-story-5",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ },
+ "/images/store-offer.jpg": {
+  "h": 1050,
+  "stem": "store-offer",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ },
+ "/images/store-story.jpg": {
+  "h": 839,
+  "stem": "store-story",
+  "w": 1400,
+  "widths": [
+   480,
+   960,
+   1400
+  ]
+ }
+}

@@ -48,6 +48,11 @@ enum InventoryMovementType {
   REFUND
 }
 
+enum SpotlightKind {
+  PINNED
+  PROMOTION
+}
+
 enum ReviewStatus {
   PENDING
   APPROVED
@@ -74,6 +79,7 @@ model User {
   notifications   Notification[]
   inventoryEvents InventoryMovement[] @relation("InventoryActor")
   auditEvents     AuditLog[]          @relation("AuditActor")
+  spotlightPins   SpotlightOverride[] @relation("SpotlightActor")
 
   @@index([role, createdAt])
 }
@@ -124,6 +130,7 @@ model Category {
   children    Category[]          @relation("CategoryTree")
   products    Product[]
   promotions  PromotionCategory[]
+  spotlights  SpotlightOverride[]
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
@@ -160,6 +167,7 @@ model Product {
   wishlistItems     WishlistItem[]
   reviews           Review[]
   promotionProducts PromotionProduct[]
+  spotlights        SpotlightOverride[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -501,4 +509,34 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([entityType, entityId, createdAt])
+}
+
+/// A seller override of the automatic "newest published product" spotlight.
+/// categoryId = null targets the homepage. Overrides are never deleted: ending
+/// one sets endedAt, so the merchandising history stays auditable.
+model SpotlightOverride {
+  id          String        @id @default(uuid())
+  categoryId  String?
+  productId   String
+  kind        SpotlightKind
+  headline    String?
+  startsAt    DateTime?
+  endsAt      DateTime?
+  endedAt     DateTime?
+  createdById String?
+  category    Category?     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  product     Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy   User?         @relation("SpotlightActor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([categoryId, endedAt])
+  @@index([productId])
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  createdAt      DateTime  @default(now())
+  unsubscribedAt DateTime?
 }

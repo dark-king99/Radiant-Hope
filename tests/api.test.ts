@@ -119,6 +119,8 @@ test("availability and new-arrival filters are applied before pagination", async
     url.searchParams.set("newArrival", "true");
     url.searchParams.set("pageSize", "1");
     url.searchParams.set("sort", "name");
+    // Test files share one database and run in parallel; scope to this test's fixtures.
+    url.searchParams.set("search", suffix);
     const response = await fetch(url);
     assert.equal(response.status, 200);
     const body = (await response.json()) as {

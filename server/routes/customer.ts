@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth } from "../auth.js";
+import { hashPassword, requireAuth, verifyPassword } from "../auth.js";
 import { prisma } from "../db.js";
 
 const router = Router();
@@ -227,6 +227,58 @@ router.delete("/addresses/:id", async (request, response) => {
     return;
   }
   response.status(204).end();
+});
+
+const profileSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().max(40).optional(),
+});
+
+router.get("/profile", async (request, response) => {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: request.user!.id },
+    select: { email: true, fullName: true, phone: true, createdAt: true },
+  });
+  response.json({ profile: user });
+});
+
+router.patch("/profile", async (request, response) => {
+  const parsed = profileSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Enter your name (2–120 characters) and a valid phone number." });
+    return;
+  }
+  const user = await prisma.user.update({
+    where: { id: request.user!.id },
+    data: { fullName: parsed.data.fullName, phone: parsed.data.phone || null },
+    select: { email: true, fullName: true, phone: true, createdAt: true },
+  });
+  response.json({ profile: user });
+});
+
+const passwordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(12).max(128),
+});
+
+/** Changes the password and signs out every other session for this account. */
+router.post("/password", async (request, response) => {
+  const parsed = passwordSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "New passwords must be 12–128 characters." });
+    return;
+  }
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: request.user!.id }, select: { passwordHash: true } });
+  if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+    response.status(400).json({ error: "Your current password is not correct." });
+    return;
+  }
+  const currentSessionId = String(request.cookies?.rh_session ?? "").split(".")[0];
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: request.user!.id }, data: { passwordHash: await hashPassword(parsed.data.newPassword) } }),
+    prisma.session.deleteMany({ where: { userId: request.user!.id, id: { not: currentSessionId } } }),
+  ]);
+  response.json({ updated: true });
 });
 
 export default router;

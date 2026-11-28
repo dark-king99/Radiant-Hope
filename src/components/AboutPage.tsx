@@ -1,28 +1,33 @@
-import { ArrowRight } from "lucide-react";
+import { Frame } from "../lib/media";
+import { ArrowIcon } from "./store/ui";
 
 export default function AboutPage() {
   return (
-    <main id="main" className="shop-page shell mx-auto about-page">
-      <h1>About Radiant Hope</h1>
-      <section className="story-grid" aria-labelledby="about-story">
-        <div className="story-grid__lead">
-          <h2 id="about-story">A store built on a new beginning</h2>
-          <blockquote className="story-quote">
-            My journey of overcoming and beginning life again with renewed hope. Each new day is an opportunity to <strong>begin again</strong>.
-          </blockquote>
+    <main id="main">
+      <section className="cat-hero sunrise" data-hour="dawn" aria-labelledby="about-title" style={{ paddingBottom: 0 }}>
+        <div className="shell" style={{ display: "grid", gap: 32 }}>
+          <div className="horizon" aria-hidden="true" />
+          <h1 id="about-title" className="display display--hero" style={{ maxWidth: "12ch" }}>
+            <span className="sunrise__line"><span>Second</span> </span>
+            <span className="sunrise__line" style={{ "--i": 1 } as React.CSSProperties}><span><em>sunrise.</em></span></span>
+          </h1>
+          <p className="lead sunrise__fade">The story behind Radiant Hope Store — and why every product here is chosen the way it is.</p>
+          <Frame src="/images/rotations/story-5.jpg" alt="Morning light across a quiet home." sizes="100vw" priority frameClassName="sunrise__media" frameStyle={{ aspectRatio: "16 / 7", marginTop: 24, borderRadius: "var(--radius) var(--radius) 0 0" }} />
         </div>
-        <div className="story-grid__body">
-          <p>
-            Radiant Hope Store offers carefully selected products that help people feel confident, comfortable and
-            special. Every item is chosen with love, quality and affordability in mind.
-          </p>
-          <p>
-            Based in Liberia, we bring together Liberian and international food and groceries with international
-            clothing, bodycare, household goods and footwear.
-          </p>
-          <a className="btn btn--primary" href="/?view=shop">
-            Shop products <ArrowRight aria-hidden="true" className="m-arrow" size={17} />
-          </a>
+      </section>
+      <section className="section story" data-hour="noon" aria-labelledby="about-story">
+        <div className="shell story__grid">
+          <div className="story__text">
+            <h2 id="about-story" className="display display--section" data-reveal>A store built on <em>a new beginning.</em></h2>
+            <p className="story__quote" data-reveal>“My journey of overcoming and beginning life again with renewed hope. Each new day is an opportunity to begin again.”</p>
+          </div>
+          <div style={{ display: "grid", gap: 22, fontSize: "1.1rem" }}>
+            <p data-reveal>Radiant Hope Store was inspired by a personal journey of overcoming challenges and beginning life again with renewed hope. That experience taught its founder to appreciate courage, gratitude, and the small things that bring happiness.</p>
+            <p data-reveal>The store offers carefully selected products that help people feel confident, comfortable, and special. Every product is chosen with love, quality, and affordability in mind.</p>
+            <p data-reveal>Based in Liberia, we bring together Liberian and international food and groceries with international clothing, bodycare, household goods and footwear.</p>
+            <p data-reveal>Radiant Hope is more than a shopping destination. It stands for hope, strength, confidence, fresh beginnings — and the beauty of everyday life.</p>
+            <p data-reveal><a className="btn btn--primary" href="/shop" style={{ ["--t-action" as string]: "var(--forest)", ["--t-action-ink" as string]: "var(--paper)" }}>Begin with something new <ArrowIcon /></a></p>
+          </div>
         </div>
       </section>
     </main>

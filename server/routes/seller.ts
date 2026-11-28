@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { hashPassword, requireOwner, requireSeller } from "../auth.js";
 import { prisma } from "../db.js";
+import merchandising from "./merchandising.js";
 import sellerOps from "./sellerOps.js";
 
 const router = Router();
@@ -42,6 +43,13 @@ const variantSchema = z.object({
   stockQuantity: z.number().int().min(0).max(100000),
 });
 
+// Category detail fields shown on the product page (size guide, material, ingredients,
+// allergens, dimensions, usage...). Plain text only.
+const specificationsSchema = z.record(z.string().trim().min(1).max(60), z.string().trim().max(1000)).refine(
+  (value) => Object.keys(value).length <= 30,
+  "Use at most 30 product details.",
+);
+
 const createProductSchema = z.object({
   name: z.string().trim().min(2).max(180),
   sku: z.string().trim().max(64).optional(),
@@ -58,6 +66,7 @@ const createProductSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT"),
   tags: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
   images: z.array(imageSchema).max(12).default([]),
+  specifications: specificationsSchema.optional(),
   variants: z.array(variantSchema).min(1).max(100),
 });
 
@@ -78,6 +87,7 @@ const updateProductSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED"]),
   tags: z.array(z.string().trim().min(1).max(40)).max(30),
   images: z.array(imageSchema).max(12),
+  specifications: specificationsSchema,
 }).partial();
 
 router.get("/overview", async (request, response) => {
@@ -238,6 +248,7 @@ router.post("/products", async (request, response) => {
           status: input.status,
           publishedAt: input.status === "PUBLISHED" ? new Date() : null,
           tags: input.tags.map((tag) => tag.toLowerCase()),
+          ...(input.specifications ? { specifications: input.specifications } : {}),
         },
       });
       if (input.images.length) {
@@ -364,6 +375,7 @@ router.patch("/products/:id", async (request, response) => {
               }
             : {}),
           ...(input.tags !== undefined ? { tags: input.tags.map((tag) => tag.toLowerCase()) } : {}),
+          ...(input.specifications !== undefined ? { specifications: input.specifications } : {}),
           ...(input.images
             ? { images: { create: input.images.map((image, sortOrder) => ({ ...image, sortOrder })) } }
             : {}),
@@ -452,9 +464,17 @@ router.post("/categories", async (request, response) => {
     response.status(400).json({ error: "Enter a category name and valid details.", fields: parsed.error.flatten().fieldErrors });
     return;
   }
+  // Subcategories are namespaced by their parent ("clothing-women", "footwear-women").
+  const parent = parsed.data.parentId
+    ? await prisma.category.findFirst({ where: { id: parsed.data.parentId, parentId: null }, select: { slug: true } })
+    : null;
+  if (parsed.data.parentId && !parent) {
+    response.status(400).json({ error: "Choose a top-level category as the parent." });
+    return;
+  }
   try {
     const category = await prisma.category.create({
-      data: { ...parsed.data, slug: slugify(parsed.data.name) },
+      data: { ...parsed.data, slug: parent ? `${parent.slug}-${slugify(parsed.data.name)}` : slugify(parsed.data.name) },
     });
     response.status(201).json({ category });
   } catch (error) {
@@ -473,11 +493,14 @@ router.patch("/categories/:id", async (request, response) => {
     return;
   }
   try {
+    const current = await prisma.category.findUnique({ where: { id: request.params.id }, select: { parent: { select: { slug: true } } } });
     const category = await prisma.category.update({
       where: { id: request.params.id },
       data: {
         ...parsed.data,
-        ...(parsed.data.name ? { slug: slugify(parsed.data.name) } : {}),
+        ...(parsed.data.name
+          ? { slug: current?.parent ? `${current.parent.slug}-${slugify(parsed.data.name)}` : slugify(parsed.data.name) }
+          : {}),
       },
     });
     response.json({ category });
@@ -1035,6 +1058,7 @@ router.patch("/settings", requireOwner, async (request, response) => {
   response.json({ updated: Object.keys(parsed.data) });
 });
 
+router.use(merchandising);
 router.use(sellerOps);
 
 export default router;
