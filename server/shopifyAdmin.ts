@@ -71,6 +71,35 @@ export class ShopifyAdminError extends Error {
 }
 
 /** A small Admin GraphQL client with token caching (client credentials tokens expire daily). */
+/** Turns a refused client-credentials request into advice the seller can act on. */
+export function tokenErrorMessage(
+  status: number,
+  body: { error?: string; error_description?: string; errors?: unknown },
+  text: string,
+  shop: string,
+): string {
+  const plain = text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const reason = [body.error, body.error_description, typeof body.errors === "string" ? body.errors : null]
+    .filter(Boolean)
+    .join(": ") || plain.slice(0, 200);
+  const said = `Shopify refused the app credentials (${status}${reason ? `: ${reason}` : ""}).`;
+  const all = `${reason} ${plain}`.toLowerCase();
+  if (all.includes("shop_not_permitted")) {
+    return `${said} The Dev Dashboard app and ${shop} must belong to the same Shopify organization: in dev.shopify.com, ` +
+      "open the organization that lists this app and check the store appears there. If the store is in another organization, " +
+      "create the app inside that one (or ask its owner to), install it on the store, and use that app's Client ID and secret.";
+  }
+  if (all.includes("invalid_client") || all.includes("client") && all.includes("invalid") || status === 401) {
+    return `${said} The Client ID or Client secret is wrong. Copy both again from the app's Settings page in dev.shopify.com ` +
+      "(no spaces or quotes), save them in Railway, and redeploy.";
+  }
+  if (all.includes("not installed") || all.includes("installation")) {
+    return `${said} Install the app on ${shop} from the Dev Dashboard (app → Home → Install app), then try again.`;
+  }
+  return `${said} Check SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET, that a version with the Admin API scopes is released, ` +
+    `and that the app is installed on ${shop} and belongs to the same Shopify organization as the store.`;
+}
+
 export class ShopifyAdmin {
   private token: { value: string; expiresAt: number } | null = null;
   private locationId: string | null;
@@ -93,13 +122,15 @@ export class ShopifyAdmin {
         client_secret: this.config.auth.clientSecret,
       }),
     });
-    const body = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+    const text = await response.text().catch(() => "");
+    let body: { access_token?: string; expires_in?: number; error?: string; error_description?: string; errors?: unknown } = {};
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* Shopify sometimes answers with plain text or HTML */
+    }
     if (!response.ok || !body.access_token) {
-      throw new ShopifyAdminError(
-        `Shopify refused the app credentials (${response.status}${body.error ? `: ${body.error}` : ""}). ` +
-          "Check SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET and that the app is installed on this store.",
-        body,
-      );
+      throw new ShopifyAdminError(tokenErrorMessage(response.status, body, text, this.config.shop), body);
     }
     this.token = { value: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 86_399) * 1000 };
     return this.token.value;

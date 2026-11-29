@@ -169,7 +169,9 @@ test.describe("seller spotlight", () => {
     await productForm.getByLabel(/Option values/).fill("S, M, L");
     await productForm.getByLabel(/Opening stock/).fill("5");
     await productForm.getByLabel(/Product details/).fill("Material: Linen\nFit: Relaxed");
-    await productForm.getByLabel(/^Image URL/).fill("/images/rotations/clothing-2.jpg");
+    await productForm.getByLabel("Image link").fill("/images/rotations/clothing-2.jpg");
+    await productForm.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(productForm.locator(".photo-picker__grid img")).toHaveCount(1);
     await productForm.getByLabel("Listing status").selectOption("PUBLISHED");
     await productForm.getByRole("button", { name: "Save product" }).click();
     await expect(page.getByText("Product saved to the catalog.")).toBeVisible();
