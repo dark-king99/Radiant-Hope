@@ -49,23 +49,68 @@ is set up on the first start.
 
 Region: *EU West (Amsterdam)* is the closest Railway region to Liberia.
 
-## Shopify Storefront (optional)
+## Selling through Shopify (Shopify Payments)
 
-The server can read products from a Shopify store through the Storefront API
-(`@shopify/storefront-api-client`, configured in `server/shopify.ts`). Calls are made by the
-server, so the token never reaches the browser. Add these variables to the app service:
+The web app owns the catalogue. Every product you create or edit in the seller workspace is copied
+to Shopify; shoppers pay on Shopify's checkout; paid, cancelled and refunded orders come back to the
+web app automatically. Code: `server/shopifyAdmin.ts` (sync), `server/routes/checkout.ts`
+(checkout), `server/shopifyOrders.ts` + `server/routes/shopifyWebhooks.ts` (orders).
+
+### 1. In Shopify
+
+1. **Headless channel** — install the *Headless* sales channel and create a storefront. Copy its
+   **private access token** (or public token).
+2. **Admin API app** — since January 2026 apps are created in the **Dev Dashboard**
+   (dev.shopify.com), not in the store admin. Create an app, give its version these Admin API
+   scopes, then install it on your store:
+   `write_products`, `read_products`, `write_inventory`, `read_inventory`, `read_locations`,
+   `write_publications`, `read_publications`, `read_orders`.
+   Copy its **Client ID** and **Client secret** (Settings). The app exchanges them for a token
+   automatically (client credentials grant; tokens last 24 hours and are renewed).
+3. **Shopify Payments** — activate it under *Settings → Payments*, and set your shipping rates and
+   taxes under *Settings → Shipping and delivery* / *Taxes*. Checkout uses Shopify's settings.
+4. **Currency** — Shopify sells in your store's currency. Keep product prices in the web app in
+   the same currency.
+
+### 2. Railway variables (app service)
 
 | Variable | Value |
 |---|---|
-| `SHOPIFY_STORE_DOMAIN` | `your-store.myshopify.com` (your shop's own domain — not `myshopify.com`) |
-| `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` | Preferred on a server. Or set `SHOPIFY_STOREFRONT_ACCESS_TOKEN` (public token) instead |
-| `SHOPIFY_API_VERSION` | Optional; defaults to `2026-10`. Shopify supports each quarterly version for about a year |
+| `PAYMENT_PROVIDER` | `shopify` (switches checkout on) |
+| `SHOPIFY_STORE_DOMAIN` | `your-store.myshopify.com` — the myshopify.com address, even if you use a custom domain |
+| `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` | Headless private token (or `SHOPIFY_STOREFRONT_ACCESS_TOKEN` for the public one) |
+| `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` | From the Dev Dashboard app. (A legacy custom app's `shpat_` token can be given as `SHOPIFY_ADMIN_ACCESS_TOKEN` instead.) |
+| `PUBLIC_URL` | `https://radiant-hope.up.railway.app` (your domain) — Shopify downloads product photos from it and sends webhooks to it. On Railway it defaults to the generated domain. |
+| `SHOPIFY_API_VERSION` | Optional, defaults to `2026-10` |
+| `SHOPIFY_LOCATION_ID` | Optional — the stock location (default: your first active location) |
+| `SHOPIFY_PUBLICATION_IDS` | Optional — publish to these channels instead of auto-detecting "Headless" |
+| `SHOPIFY_WEBHOOK_SECRET` | Optional — defaults to the client secret, which signs webhooks for app subscriptions |
 
-Get a token from Shopify admin: install the **Headless** sales channel (or create a custom app
-with Storefront API access) and copy its Storefront API access token(s).
+### 3. In the seller workspace → Shopify
 
-Check it with `GET /api/shopify/status` (shows whether it is configured and what is wrong — never
-the token) and `GET /api/shopify/products?first=10` (latest products, cached for 60 seconds).
+1. **Test connection** — confirms the credentials, stock location and Headless channel.
+2. **Sync all products now** — sends the existing catalogue. After that, every save syncs on its
+   own within seconds. Products tagged `demo` are never sent.
+3. **Register order webhooks** (owner) — subscribes `orders/paid`, `orders/cancelled` and
+   `refunds/create` to `PUBLIC_URL/api/shopify/webhooks`.
+
+Then add something to the bag on the live site and press **Checkout**: you land on Shopify's
+checkout. After paying, the order appears under *Orders* (and in the customer's account), stock
+goes down and the bag empties.
+
+### How the two systems stay in step
+
+- The web app is the source of truth for products, prices, photos and stock; edits made directly in
+  Shopify admin are overwritten by the next sync. Make catalogue changes here.
+- Stock is sent as "available" at your Shopify location (reserved quantities held back). Shopify
+  lowers its count when an order is paid; the webhook lowers it here and re-syncs, so both agree.
+- Variants keep their Shopify IDs across edits, so customers' Shopify carts stay valid.
+- Photos are uploaded when they change; unchanged photos are not re-sent.
+- **Cancel and refund in Shopify admin** — that moves the money, and the change is copied here
+  (stock returned on cancellation and on refunds marked "restock").
+- Fulfilment: mark orders as fulfilled in Shopify if you want Shopify's shipping emails to go out.
+
+Check the integration any time at `GET /api/shopify/status` (never shows tokens).
 
 ## Things to know
 

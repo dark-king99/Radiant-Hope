@@ -11,6 +11,7 @@ import {
   Tag,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -24,10 +25,11 @@ import {
   type StoreUser,
 } from "../lib/api";
 import MerchandisingPanel from "./MerchandisingPanel";
+import ShopifyPanel from "./ShopifyPanel";
 import { CustomerProfile, FinancePanel, InventoryInsights, OrderDetail, OrderExportLink, ProductMerchandising, ReviewReply } from "./SellerOps";
 
 type Props = { user: StoreUser | null };
-type Section = "overview" | "products" | "merchandising" | "inventory" | "orders" | "customers" | "categories" | "reviews" | "promotions" | "homepage" | "reports" | "settings" | "team";
+type Section = "overview" | "products" | "merchandising" | "shopify" | "inventory" | "orders" | "customers" | "categories" | "reviews" | "promotions" | "homepage" | "reports" | "settings" | "team";
 
 type Overview = {
   counts: {
@@ -126,6 +128,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof LayoutDashboard
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "products", label: "Products", icon: PackagePlus },
   { id: "merchandising", label: "Spotlight & merchandising", icon: Sparkles },
+  { id: "shopify", label: "Shopify", icon: ShoppingBag },
   { id: "inventory", label: "Inventory", icon: Boxes },
   { id: "orders", label: "Orders", icon: ClipboardList },
   { id: "customers", label: "Customers", icon: Users },
@@ -579,7 +582,7 @@ export default function SellerDashboard({ user }: Props) {
             <div className="seller-page-heading__icon"><SectionIcon aria-hidden="true" size={21} /></div>
             <div>
               <h1>{selected.label}</h1>
-              <p>{section === "overview" ? "A clear view of your store today." : section === "products" ? "Manage what shoppers can discover." : section === "merchandising" ? "See which product leads the homepage and each category — and override it when a campaign needs to." : section === "inventory" ? "Keep available quantities accurate." : section === "orders" ? "Review payment and fulfillment status." : section === "customers" ? "See customer accounts and order activity." : section === "categories" ? "Organize the storefront catalog." : section === "reviews" ? "Approve or reject customer reviews." : section === "promotions" ? "Create and control discounts." : section === "homepage" ? "Choose which homepage sections are shown." : section === "reports" ? "Confirmed sales for the last 30 days." : section === "team" ? "Add the people who help run the store and control what they can do." : "Update the store's public information."}</p>
+              <p>{section === "overview" ? "A clear view of your store today." : section === "products" ? "Manage what shoppers can discover." : section === "shopify" ? "Sell through Shopify: catalogue sync, checkout and orders." : section === "merchandising" ? "See which product leads the homepage and each category — and override it when a campaign needs to." : section === "inventory" ? "Keep available quantities accurate." : section === "orders" ? "Review payment and fulfillment status." : section === "customers" ? "See customer accounts and order activity." : section === "categories" ? "Organize the storefront catalog." : section === "reviews" ? "Approve or reject customer reviews." : section === "promotions" ? "Create and control discounts." : section === "homepage" ? "Choose which homepage sections are shown." : section === "reports" ? "Confirmed sales for the last 30 days." : section === "team" ? "Add the people who help run the store and control what they can do." : "Update the store's public information."}</p>
             </div>
           </div>
           {error && <p className="form-message form-message--error" role="alert">{error}</p>}
@@ -600,6 +603,7 @@ export default function SellerDashboard({ user }: Props) {
                 />
               )}
               {section === "merchandising" && <MerchandisingPanel />}
+              {section === "shopify" && <ShopifyPanel isOwner={isOwner} />}
               {section === "inventory" && (
                 <>
                   <InventoryPanel inventory={inventory} busy={busy} onAdjust={adjustInventory} />
@@ -716,7 +720,14 @@ function ProductsPanel({
                 {products.map((product) => (
                   <tr key={product.id}>
                     <td><strong>{product.name}</strong><span>{product.category.name}</span></td>
-                    <td><span className="status-pill">{product.status.toLowerCase()}</span></td>
+                    <td>
+                      <span className="status-pill">{product.status.toLowerCase()}</span>
+                      {(product as { shopifySyncError?: string | null }).shopifySyncError ? (
+                        <span className="field-note" style={{ display: "block", color: "#8a3b2e" }} title={(product as { shopifySyncError?: string }).shopifySyncError}>Shopify: needs attention</span>
+                      ) : (product as { shopifyProductId?: string | null }).shopifyProductId ? (
+                        <span className="field-note" style={{ display: "block" }}>In Shopify</span>
+                      ) : null}
+                    </td>
                     <td>{product.variants.reduce((total, variant) => total + Math.max(0, variant.stockQuantity - variant.reservedQuantity), 0)}</td>
                     <td>{formatMoney(product.priceCents, product.currency)}</td>
                     <td className="row-actions">

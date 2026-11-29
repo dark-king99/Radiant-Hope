@@ -1,3 +1,4 @@
+import { queueShopifySync } from "../shopifyAdmin.js";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -52,6 +53,7 @@ async function restoreStock(
     if (!item.variantId) continue;
     const variant = await transaction.productVariant.findUnique({ where: { id: item.variantId } });
     if (!variant) continue;
+    queueShopifySync(variant.productId);
     if (paid) {
       if (!restock) continue;
       await transaction.productVariant.update({
@@ -324,8 +326,9 @@ router.post("/products/:id/variants", async (request, response) => {
   }
   try {
     const variant = await prisma.$transaction(async (transaction) => {
+      const last = await transaction.productVariant.aggregate({ where: { productId: product.id }, _max: { position: true } });
       const created = await transaction.productVariant.create({
-        data: { ...parsed.data, sku: parsed.data.sku || null, productId: product.id },
+        data: { ...parsed.data, sku: parsed.data.sku || null, productId: product.id, position: (last._max.position ?? -1) + 1 },
       });
       if (created.stockQuantity > 0) {
         await transaction.inventoryMovement.create({
@@ -337,6 +340,7 @@ router.post("/products/:id/variants", async (request, response) => {
       });
       return created;
     });
+    queueShopifySync(variant.productId);
     response.status(201).json({ variant });
   } catch (error) {
     if (typeof error === "object" && error && "code" in error && error.code === "P2002") {

@@ -2,7 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { hashPassword, requireOwner, requireSeller } from "../auth.js";
 import { prisma } from "../db.js";
+import { queueShopifySync } from "../shopifyAdmin.js";
 import merchandising from "./merchandising.js";
+import sellerShopify from "./sellerShopify.js";
 import sellerOps from "./sellerOps.js";
 
 const router = Router();
@@ -261,8 +263,9 @@ router.post("/products", async (request, response) => {
         });
       }
       await transaction.productVariant.createMany({
-        data: input.variants.map((variant) => ({
+        data: input.variants.map((variant, position) => ({
           productId: created.id,
+          position,
           label: variant.label,
           sku: variant.sku || null,
           options: variant.options,
@@ -299,6 +302,7 @@ router.post("/products", async (request, response) => {
       });
       return product;
     });
+    queueShopifySync(product.id);
     response.status(201).json({ product });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -411,6 +415,7 @@ router.patch("/products/:id", async (request, response) => {
       });
       return updated;
     });
+    queueShopifySync(product.id);
     response.json({ product });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -438,6 +443,7 @@ router.post("/products/:id/archive", async (request, response) => {
       entityId: request.params.id,
     },
   });
+  queueShopifySync(request.params.id);
   response.status(204).end();
 });
 
@@ -595,6 +601,7 @@ router.post("/inventory/:variantId/adjust", async (request, response) => {
     response.status(409).json({ error: "Stock cannot be reduced below quantities reserved for open orders." });
     return;
   }
+  queueShopifySync(result.updated.productId);
   response.json({ variant: result.updated });
 });
 
@@ -1059,6 +1066,7 @@ router.patch("/settings", requireOwner, async (request, response) => {
 });
 
 router.use(merchandising);
+router.use(sellerShopify);
 router.use(sellerOps);
 
 export default router;
