@@ -15,6 +15,7 @@ import sellerRoutes from "./routes/seller.js";
 import shopifyRoutes from "./routes/shopify.js";
 import { shopifyWebhookHandler } from "./routes/shopifyWebhooks.js";
 import storeRoutes from "./routes/store.js";
+import { serveMedia } from "./media.js";
 
 const root = path.resolve(process.cwd());
 const port = Number(process.env.PORT ?? 3001);
@@ -55,6 +56,10 @@ export async function createApp() {
   // Shopify webhooks are signed over the raw body, so they are read before JSON parsing.
   app.post("/api/shopify/webhooks", express.raw({ type: () => true, limit: "5mb" }), (request, response, next) => {
     shopifyWebhookHandler(request, response).catch(next);
+  });
+  // Uploaded product photos (stored in the database; see server/media.ts).
+  app.get("/media/:file", (request, response, next) => {
+    serveMedia(request, response).catch(next);
   });
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
@@ -114,6 +119,10 @@ export async function createApp() {
       if (!response.headersSent) {
         response.status(503).json({ error: "The store is briefly unavailable. Please try again in a moment." });
       }
+      return;
+    }
+    if (error?.type === "entity.too.large") {
+      if (!response.headersSent) response.status(413).json({ error: "That file is too large. Photos can be up to 10 MB." });
       return;
     }
     console.error("Request failed:", error);

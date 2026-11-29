@@ -556,3 +556,15 @@ model ShopifyWebhookDelivery {
   topic      String
   receivedAt DateTime @default(now())
 }
+
+/// Product photos uploaded from the seller's device. Kept in the database because the
+/// hosting disk is replaced on every deploy; served at /media/<id>.<ext>.
+model MediaFile {
+  id           String   @id @default(cuid())
+  contentType  String
+  extension    String
+  size         Int
+  bytes        Bytes
+  uploadedById String?
+  createdAt    DateTime @default(now())
+}

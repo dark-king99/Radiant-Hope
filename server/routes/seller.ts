@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { queueShopifySync } from "../shopifyAdmin.js";
 import merchandising from "./merchandising.js";
 import sellerShopify from "./sellerShopify.js";
+import { mediaUploadRouter } from "../media.js";
 import sellerOps from "./sellerOps.js";
 
 const router = Router();
@@ -198,7 +199,7 @@ router.get("/products", async (request, response) => {
       where,
       include: {
         category: { select: { name: true, slug: true } },
-        images: { orderBy: { sortOrder: "asc" }, take: 1 },
+        images: { orderBy: { sortOrder: "asc" }, select: { url: true, alt: true } },
         variants: { select: { id: true, sku: true, label: true, stockQuantity: true, reservedQuantity: true } },
       },
       orderBy: { updatedAt: "desc" },
@@ -1067,6 +1068,7 @@ router.patch("/settings", requireOwner, async (request, response) => {
 
 router.use(merchandising);
 router.use(sellerShopify);
+router.use(mediaUploadRouter);
 router.use(sellerOps);
 
 export default router;

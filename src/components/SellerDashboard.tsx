@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { PhotoField, ProductPhotosEditor } from "./ProductPhotos";
 import {
   Archive,
   Boxes,
@@ -309,7 +310,7 @@ export default function SellerDashboard({ user }: Props) {
       return;
     }
     if (status === "PUBLISHED" && !imageUrl) {
-      setError("Add a product image before publishing. You can save the product as a draft without one.");
+      setError("Add at least one photo before publishing. You can save the product as a draft without one.");
       return;
     }
 
@@ -732,6 +733,7 @@ function ProductsPanel({
                     <td>{formatMoney(product.priceCents, product.currency)}</td>
                     <td className="row-actions">
                       <ProductMerchandising product={product} onChanged={onChanged} />
+                      {product.status !== "ARCHIVED" && <ProductPhotosEditor product={product} onChanged={onChanged} />}
                       {product.status !== "ARCHIVED" && <button className="table-action" type="button" disabled={busy} onClick={() => onArchive(product.id)}>Archive</button>}
                     </td>
                   </tr>
@@ -781,8 +783,7 @@ function ProductsPanel({
           </div>
           <label>Product details <span className="field-note">One per line as “Name: value” — e.g. Material: Linen, Ingredients: …, Allergens: …, Dimensions: …, Usage: …</span><textarea name="details" rows={4} maxLength={6000} /></label>
           <label>SKU <span className="field-note">Optional</span><input name="sku" maxLength={64} /></label>
-          <label>Image URL <span className="field-note">Use a local path or secure https URL; required to publish</span><input name="imageUrl" type="text" inputMode="url" placeholder="/images/product.jpg or https://…" /></label>
-          <label>More images <span className="field-note">One URL per line</span><textarea name="extraImages" rows={2} maxLength={6000} /></label>
+          <PhotoField />
           <label>Image description<input name="imageAlt" maxLength={240} /></label>
           <label>Tags <span className="field-note">Comma-separated</span><input name="tags" maxLength={600} /></label>
           <label>Listing status

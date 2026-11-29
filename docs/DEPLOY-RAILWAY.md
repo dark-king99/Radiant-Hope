@@ -106,6 +106,9 @@ goes down and the bag empties.
   lowers its count when an order is paid; the webhook lowers it here and re-syncs, so both agree.
 - Variants keep their Shopify IDs across edits, so customers' Shopify carts stay valid.
 - Photos are uploaded when they change; unchanged photos are not re-sent.
+- Photos uploaded from your device in the seller workspace are stored in the database (Railway's
+  disk is replaced on every deploy) and served at `PUBLIC_URL/media/…`; Shopify downloads them from
+  there. Links you paste must point straight at an image file (https://…jpg/png/webp).
 - **Cancel and refund in Shopify admin** — that moves the money, and the change is copied here
   (stock returned on cancellation and on refunds marked "restock").
 - Fulfilment: mark orders as fulfilled in Shopify if you want Shopify's shipping emails to go out.
