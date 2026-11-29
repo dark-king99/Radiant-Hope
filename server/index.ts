@@ -135,7 +135,7 @@ if (
   if (!(await schemaIsReady())) {
     console.error(
       "[database] connected, but the tables do not exist: migrations have not been applied to this database.\n" +
-        "  Start the container with its default command (sh docker-entrypoint.sh), or run `npm run db:release` against this DATABASE_URL.",
+        "  Start the app with `npm start` (it applies migrations first) rather than running dist-server/server/index.js directly; or run `npm run db:release` against this DATABASE_URL.",
     );
     process.exit(1);
   }
