@@ -123,3 +123,9 @@ export async function waitForDatabase(attempts = 10, delayMs = 3000): Promise<bo
   }
   return false;
 }
+
+/** True when the migrations have created the schema (checks one core table). */
+export async function schemaIsReady(): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('"StoreSetting"') IS NOT NULL AS ready`;
+  return Boolean(rows[0]?.ready);
+}

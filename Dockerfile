@@ -4,8 +4,8 @@
 #            server and bundle the storefront, then drop dev dependencies
 #   runtime: Node 22 + production dependencies + build output, running as the "node" user
 #
-# Migrations are not run here; they run once per deploy as the release step
-# (`npm run db:release`, Railway's pre-deploy command).
+# At container start, docker-entrypoint.sh applies pending migrations and the create-only
+# seed, then execs the server — the app never runs against an empty or stale schema.
 
 FROM node:22-bookworm-slim AS base
 # OpenSSL is required by Prisma's schema engine (used by `prisma migrate deploy`).
@@ -31,6 +31,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/dist-server ./dist-server
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
+COPY --chown=node:node docker-entrypoint.sh ./docker-entrypoint.sh
 USER node
 EXPOSE 3001
-CMD ["node", "dist-server/server/index.js"]
+CMD ["sh", "docker-entrypoint.sh"]
