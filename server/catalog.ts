@@ -32,7 +32,7 @@ export const publicProductSelect = {
   category: { select: { id: true, name: true, slug: true, parent: { select: { name: true, slug: true } } } },
   images: { orderBy: { sortOrder: "asc" as const }, select: { url: true, alt: true }, take: 4 },
   variants: {
-    orderBy: { createdAt: "asc" as const },
+    orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }, { id: "asc" as const }],
     select: { id: true, label: true, options: true, priceCents: true, stockQuantity: true, reservedQuantity: true },
   },
 } satisfies Prisma.ProductSelect;

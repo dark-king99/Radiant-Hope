@@ -6,7 +6,7 @@ import { productPath } from "../lib/router";
 import { useStore } from "../lib/store";
 import { ArrowIcon } from "./store/ui";
 
-type CheckoutStatus = { available: boolean; requirements: string[] };
+type CheckoutStatus = { available: boolean; provider?: string | null; requirements: string[] };
 
 export default function CartPage() {
   const { refreshCart, categories } = useStore();
@@ -17,6 +17,20 @@ export default function CartPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyVariant, setBusyVariant] = useState("");
+  const [startingCheckout, setStartingCheckout] = useState(false);
+
+  async function startCheckout() {
+    setStartingCheckout(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ checkoutUrl: string }>("/api/checkout", { method: "POST", body: "{}" });
+      // Payment happens on Shopify's secure checkout; the order returns here once paid.
+      window.location.assign(result.checkoutUrl);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+      setStartingCheckout(false);
+    }
+  }
 
   async function loadCart() {
     try {
@@ -102,7 +116,12 @@ export default function CartPage() {
                 <div><dt>Delivery</dt><dd>Confirmed at checkout</dd></div>
               </dl>
               {checkout?.available ? (
-                <button className="btn btn--primary btn--block" type="button">Continue to checkout <ArrowIcon /></button>
+                <>
+                  <button className="btn btn--primary btn--block" type="button" disabled={startingCheckout} onClick={() => void startCheckout()}>
+                    {startingCheckout ? "Opening secure checkout…" : <>Checkout <ArrowIcon /></>}
+                  </button>
+                  <p className="muted" style={{ fontSize: 13 }}>You'll pay on Shopify's secure checkout. Delivery and taxes are calculated there.</p>
+                </>
               ) : (
                 <>
                   <button className="btn btn--primary btn--block" type="button" disabled>Checkout opening soon</button>

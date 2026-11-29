@@ -1,4 +1,6 @@
 import type { Request } from "express";
+import { readShopifyConfig } from "./shopify.js";
+import { readAdminConfig } from "./shopifyAdmin.js";
 
 export type PaymentStartInput = {
   orderId: string;
@@ -33,13 +35,19 @@ export class PaymentConfigurationError extends Error {
 }
 
 export type PaymentReadiness = {
-  selectedProvider: "unconfigured" | "banffpay";
-  available: false;
+  selectedProvider: "unconfigured" | "banffpay" | "shopify";
+  available: boolean;
   requirements: string[];
 };
 
-export function getPaymentReadiness(provider = process.env.PAYMENT_PROVIDER): PaymentReadiness {
+export function getPaymentReadiness(provider = process.env.PAYMENT_PROVIDER, env: NodeJS.ProcessEnv = process.env): PaymentReadiness {
   const selected = provider?.trim().toLowerCase() || "unconfigured";
+  if (selected === "shopify") {
+    // Shopify checkout: the Storefront API creates the cart, the Admin API keeps the
+    // catalogue in Shopify, and Shopify (Shopify Payments) takes the payment.
+    const requirements = [readShopifyConfig(env).problem, readAdminConfig(env).problem].filter((problem): problem is string => Boolean(problem));
+    return { selectedProvider: "shopify", available: requirements.length === 0, requirements };
+  }
   if (selected === "unconfigured") {
     return {
       selectedProvider: "unconfigured",

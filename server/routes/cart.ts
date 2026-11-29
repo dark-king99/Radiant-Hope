@@ -20,7 +20,7 @@ function setGuestCookie(response: Response, token: string): void {
   });
 }
 
-async function getCart(request: Request, response: Response) {
+export async function getCart(request: Request, response: Response) {
   const rawGuestToken = request.cookies?.[GUEST_CART_COOKIE];
 
   if (request.user) {
@@ -82,7 +82,11 @@ router.get("/", async (request, response) => {
   const items = await prisma.cartItem.findMany({
     where: { cartId: cart.id },
     include: {
-      product: { include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } } },
+      // Never send seller-only fields (cost price) to shoppers.
+      product: {
+        omit: { costCents: true },
+        include: { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: { select: { name: true, slug: true } } },
+      },
       variant: true,
     },
     orderBy: { createdAt: "asc" },
