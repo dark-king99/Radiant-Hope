@@ -12,6 +12,7 @@ import cartRoutes from "./routes/cart.js";
 import checkoutRoutes from "./routes/checkout.js";
 import customerRoutes from "./routes/customer.js";
 import sellerRoutes from "./routes/seller.js";
+import shopifyRoutes from "./routes/shopify.js";
 import storeRoutes from "./routes/store.js";
 
 const root = path.resolve(process.cwd());
@@ -70,6 +71,7 @@ export async function createApp() {
   app.use("/api/checkout", checkoutRoutes);
   app.use("/api/customer", customerRoutes);
   app.use("/api/seller", sellerRoutes);
+  app.use("/api/shopify", shopifyRoutes);
 
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "API endpoint not found." });

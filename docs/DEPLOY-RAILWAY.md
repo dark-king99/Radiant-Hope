@@ -49,6 +49,24 @@ is set up on the first start.
 
 Region: *EU West (Amsterdam)* is the closest Railway region to Liberia.
 
+## Shopify Storefront (optional)
+
+The server can read products from a Shopify store through the Storefront API
+(`@shopify/storefront-api-client`, configured in `server/shopify.ts`). Calls are made by the
+server, so the token never reaches the browser. Add these variables to the app service:
+
+| Variable | Value |
+|---|---|
+| `SHOPIFY_STORE_DOMAIN` | `your-store.myshopify.com` (your shop's own domain — not `myshopify.com`) |
+| `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` | Preferred on a server. Or set `SHOPIFY_STOREFRONT_ACCESS_TOKEN` (public token) instead |
+| `SHOPIFY_API_VERSION` | Optional; defaults to `2026-10`. Shopify supports each quarterly version for about a year |
+
+Get a token from Shopify admin: install the **Headless** sales channel (or create a custom app
+with Storefront API access) and copy its Storefront API access token(s).
+
+Check it with `GET /api/shopify/status` (shows whether it is configured and what is wrong — never
+the token) and `GET /api/shopify/products?first=10` (latest products, cached for 60 seconds).
+
 ## Things to know
 
 - **One replica.** Sign-in and newsletter rate limits are kept in memory per instance. Run a
