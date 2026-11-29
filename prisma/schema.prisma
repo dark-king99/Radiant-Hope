@@ -155,6 +155,11 @@ model Product {
   publishedAt       DateTime?
   lowStockThreshold Int                @default(5)
   specifications    Json?
+  /// Shopify sync: the web app owns the catalogue and pushes it to Shopify.
+  shopifyProductId  String?            @unique
+  shopifySyncedAt   DateTime?
+  shopifySyncError  String?
+  shopifyImagesHash String?
   tags              String[]           @default([])
   seoTitle          String?
   seoDescription    String?
@@ -197,6 +202,9 @@ model ProductVariant {
   priceCents       Int?
   stockQuantity    Int                 @default(0)
   reservedQuantity Int                 @default(0)
+  shopifyVariantId String?             @unique
+  /// Display order of the option (S, M, L…) as the seller entered it.
+  position         Int                 @default(0)
   product          Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   cartItems        CartItem[]
   orderItems       OrderItem[]
@@ -274,6 +282,7 @@ model Order {
   deliveryInstructions String?
   trackingNumber       String?
   reservationExpiresAt DateTime?
+  shopifyOrderId       String?       @unique
   user                 User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   items                OrderItem[]
   payment              Payment?
@@ -539,4 +548,11 @@ model NewsletterSubscriber {
   email          String    @unique
   createdAt      DateTime  @default(now())
   unsubscribedAt DateTime?
+}
+
+/// Webhook deliveries already processed (Shopify may deliver the same webhook twice).
+model ShopifyWebhookDelivery {
+  id         String   @id
+  topic      String
+  receivedAt DateTime @default(now())
 }

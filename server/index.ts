@@ -13,6 +13,7 @@ import checkoutRoutes from "./routes/checkout.js";
 import customerRoutes from "./routes/customer.js";
 import sellerRoutes from "./routes/seller.js";
 import shopifyRoutes from "./routes/shopify.js";
+import { shopifyWebhookHandler } from "./routes/shopifyWebhooks.js";
 import storeRoutes from "./routes/store.js";
 
 const root = path.resolve(process.cwd());
@@ -51,6 +52,10 @@ export async function createApp() {
     }),
   );
   app.use(compression());
+  // Shopify webhooks are signed over the raw body, so they are read before JSON parsing.
+  app.post("/api/shopify/webhooks", express.raw({ type: () => true, limit: "5mb" }), (request, response, next) => {
+    shopifyWebhookHandler(request, response).catch(next);
+  });
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use("/api", enforceSameOrigin);

@@ -134,7 +134,7 @@ async function seed(): Promise<void> {
             create: [product.image, ...(product.extra ?? [])].map((url, sortOrder) => ({ url, alt: product.alt, sortOrder })),
           },
           variants: {
-            create: product.variants.map((variant) => ({ label: variant.label, options: variant.options, stockQuantity: variant.stock })),
+            create: product.variants.map((variant, position) => ({ label: variant.label, options: variant.options, stockQuantity: variant.stock, position })),
           },
         },
       });
