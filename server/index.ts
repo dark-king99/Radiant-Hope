@@ -5,7 +5,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import path from "node:path";
 import { optionalAuth } from "./auth.js";
-import { databaseTarget, explainDatabaseError, isDatabaseUnavailable, prisma, waitForDatabase } from "./db.js";
+import { databaseTarget, explainDatabaseError, isDatabaseUnavailable, prisma, schemaIsReady, waitForDatabase } from "./db.js";
 import { enforceSameOrigin } from "./security.js";
 import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
@@ -132,7 +132,14 @@ if (
     console.error("[database] giving up: the server will not start without its database.");
     process.exit(1);
   }
-  console.log("[database] connected");
+  if (!(await schemaIsReady())) {
+    console.error(
+      "[database] connected, but the tables do not exist: migrations have not been applied to this database.\n" +
+        "  Start the container with its default command (sh docker-entrypoint.sh), or run `npm run db:release` against this DATABASE_URL.",
+    );
+    process.exit(1);
+  }
+  console.log("[database] connected; schema is up to date");
   const app = await createApp();
   const server = app.listen(port, host, () => {
     console.log(`Radiant Hope Store listening on http://${host}:${port}${production ? " (production)" : ""}`);

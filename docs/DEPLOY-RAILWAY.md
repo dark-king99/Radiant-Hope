@@ -8,12 +8,18 @@ run database migrations before each release, and only switch traffic over once
 
 1. **Build** — the `Dockerfile` installs dependencies, generates the Prisma client, typechecks,
    compiles the server and bundles the storefront, then keeps production dependencies only.
-2. **Pre-deploy** — `npm run db:release` runs `prisma migrate deploy` and the seed. The seed only
-   *creates* what is missing (the five categories, the owner account, two default settings); it
-   never changes categories or settings the seller has edited. Safe to run on every deploy.
-3. **Start** — `node dist-server/server/index.js` listens on Railway's `PORT` on `0.0.0.0`.
-4. **Health check** — Railway waits for `GET /api/health` to report the database as connected
-   before routing traffic; a failed release leaves the previous version running.
+2. **Start** — `docker-entrypoint.sh` (the container's start command, also set in `railway.json`):
+   - applies any pending database migrations (`prisma migrate deploy`, retried while the database
+     comes up; a no-op when the schema is current, and locked so concurrent starts are safe);
+   - runs the seed, which only *creates* what is missing (the five categories, the owner account,
+     two default settings) and never changes anything the seller has edited;
+   - starts the server on Railway's `PORT`. The server checks the database is reachable and its
+     tables exist before it accepts traffic, and exits with an explanation if not.
+3. **Health check** — Railway waits for `GET /api/health` to report the database as connected
+   before routing traffic; a failed deploy leaves the previous version running.
+
+The app therefore never needs a separate migration step: a brand-new, empty PostgreSQL database
+is set up on the first start.
 
 ## One-time setup
 
@@ -64,10 +70,6 @@ docker build -t radiant-hope .
 ```
 
 ```bash
-docker run --rm -e DATABASE_URL="postgresql://…" radiant-hope npm run db:release
-```
-
-```bash
 docker run --rm -p 3001:3001 -e DATABASE_URL="postgresql://…" radiant-hope
 ```
 
@@ -86,9 +88,10 @@ service's **Deploy Logs** and look for the `[database]` lines; each failure is e
 | `points at this container itself (localhost)` | `DATABASE_URL` was copied from `.env.example`. Replace it with the reference `${{Postgres.DATABASE_URL}}`. |
 | `DATABASE_URL is not set` | Add the variable to the **app** service (not only the database service). |
 | `PostgreSQL service cannot be reached` (`*.railway.internal`) | The database service must be in the **same project and environment**; the reference must use its exact name (`${{Postgres.DATABASE_URL}}` for a service called *Postgres*); its latest deployment must be *Active*. |
+| `the tables do not exist: migrations have not been applied` | A custom start command is bypassing the entrypoint. In the service's *Settings → Deploy*, clear any custom Start Command (or set it to `sh docker-entrypoint.sh`) and redeploy. |
 | `rejected the username or password` | The database was recreated — re-select the reference so it carries the new credentials. |
 
 If the database goes away while the app is running, pages show "briefly unavailable" (HTTP 503)
 and `/api/health` reports `unreachable`; the app reconnects on its own when the database returns.
-After changing a variable, Railway redeploys automatically — the release step then applies any
-pending migrations before the app starts.
+After changing a variable, Railway redeploys automatically, and the start step applies any pending
+migrations before the server listens.
