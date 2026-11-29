@@ -8,7 +8,8 @@ run database migrations before each release, and only switch traffic over once
 
 1. **Build** — the `Dockerfile` installs dependencies, generates the Prisma client, typechecks,
    compiles the server and bundles the storefront, then keeps production dependencies only.
-2. **Start** — `docker-entrypoint.sh` (the container's start command, also set in `railway.json`):
+2. **Start** — `npm start`, which runs `docker-entrypoint.sh` (also the Dockerfile's command and
+   `railway.json`'s start command, so every route in leads through it):
    - applies any pending database migrations (`prisma migrate deploy`, retried while the database
      comes up; a no-op when the schema is current, and locked so concurrent starts are safe);
    - runs the seed, which only *creates* what is missing (the five categories, the owner account,
@@ -47,6 +48,24 @@ is set up on the first start.
    each category becomes its spotlight automatically.
 
 Region: *EU West (Amsterdam)* is the closest Railway region to Liberia.
+
+## Shopify Storefront (optional)
+
+The server can read products from a Shopify store through the Storefront API
+(`@shopify/storefront-api-client`, configured in `server/shopify.ts`). Calls are made by the
+server, so the token never reaches the browser. Add these variables to the app service:
+
+| Variable | Value |
+|---|---|
+| `SHOPIFY_STORE_DOMAIN` | `your-store.myshopify.com` (your shop's own domain — not `myshopify.com`) |
+| `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` | Preferred on a server. Or set `SHOPIFY_STOREFRONT_ACCESS_TOKEN` (public token) instead |
+| `SHOPIFY_API_VERSION` | Optional; defaults to `2026-10`. Shopify supports each quarterly version for about a year |
+
+Get a token from Shopify admin: install the **Headless** sales channel (or create a custom app
+with Storefront API access) and copy its Storefront API access token(s).
+
+Check it with `GET /api/shopify/status` (shows whether it is configured and what is wrong — never
+the token) and `GET /api/shopify/products?first=10` (latest products, cached for 60 seconds).
 
 ## Things to know
 
@@ -88,7 +107,7 @@ service's **Deploy Logs** and look for the `[database]` lines; each failure is e
 | `points at this container itself (localhost)` | `DATABASE_URL` was copied from `.env.example`. Replace it with the reference `${{Postgres.DATABASE_URL}}`. |
 | `DATABASE_URL is not set` | Add the variable to the **app** service (not only the database service). |
 | `PostgreSQL service cannot be reached` (`*.railway.internal`) | The database service must be in the **same project and environment**; the reference must use its exact name (`${{Postgres.DATABASE_URL}}` for a service called *Postgres*); its latest deployment must be *Active*. |
-| `the tables do not exist: migrations have not been applied` | A custom start command is bypassing the entrypoint. In the service's *Settings → Deploy*, clear any custom Start Command (or set it to `sh docker-entrypoint.sh`) and redeploy. |
+| `the tables do not exist: migrations have not been applied` | Something starts `dist-server/server/index.js` directly. Use `npm start` (or `sh docker-entrypoint.sh`) as the start command — both apply migrations first. |
 | `rejected the username or password` | The database was recreated — re-select the reference so it carries the new credentials. |
 
 If the database goes away while the app is running, pages show "briefly unavailable" (HTTP 503)

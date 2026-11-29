@@ -12,6 +12,7 @@ import cartRoutes from "./routes/cart.js";
 import checkoutRoutes from "./routes/checkout.js";
 import customerRoutes from "./routes/customer.js";
 import sellerRoutes from "./routes/seller.js";
+import shopifyRoutes from "./routes/shopify.js";
 import storeRoutes from "./routes/store.js";
 
 const root = path.resolve(process.cwd());
@@ -70,6 +71,7 @@ export async function createApp() {
   app.use("/api/checkout", checkoutRoutes);
   app.use("/api/customer", customerRoutes);
   app.use("/api/seller", sellerRoutes);
+  app.use("/api/shopify", shopifyRoutes);
 
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "API endpoint not found." });
@@ -135,7 +137,7 @@ if (
   if (!(await schemaIsReady())) {
     console.error(
       "[database] connected, but the tables do not exist: migrations have not been applied to this database.\n" +
-        "  Start the container with its default command (sh docker-entrypoint.sh), or run `npm run db:release` against this DATABASE_URL.",
+        "  Start the app with `npm start` (it applies migrations first) rather than running dist-server/server/index.js directly; or run `npm run db:release` against this DATABASE_URL.",
     );
     process.exit(1);
   }

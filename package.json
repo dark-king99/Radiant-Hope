@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch server/index.ts",
-    "start": "node dist-server/server/index.js",
+    "start": "sh docker-entrypoint.sh",
     "build": "npm run db:generate && npm run typecheck && tsc -p tsconfig.server.json && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc -b --pretty && tsc -p tsconfig.server.json --noEmit",
@@ -16,11 +16,13 @@
     "db:seed:demo": "tsx prisma/demo-seed.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
-    "db:release": "prisma migrate deploy && node dist-server/prisma/seed.js"
+    "db:release": "prisma migrate deploy && node dist-server/prisma/seed.js",
+    "start:server": "node dist-server/server/index.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@shopify/storefront-api-client": "^2.0.1",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
