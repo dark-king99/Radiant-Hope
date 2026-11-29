@@ -335,6 +335,26 @@ type ProductSetResult = {
 export type SyncOutcome = { productId: string; ok: boolean; shopifyProductId?: string; error?: string; skippedImages?: string[] };
 
 /** Pushes one product to Shopify and records the result on the product. */
+/**
+ * Shopify downloads product photos itself and only says "File URL is invalid" when it
+ * can't. Checking each address first lets us skip a broken photo (the product still
+ * syncs) and tell the seller exactly which one is wrong and why.
+ */
+export async function checkImageSource(url: string, fetchApi: FetchApi = fetch): Promise<string | null> {
+  try {
+    const response = await fetchApi(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(15_000), headers: { accept: "image/*" } });
+    const type = response.headers.get("content-type") ?? "";
+    await response.body?.cancel().catch(() => undefined);
+    if (!response.ok) return `the address answered ${response.status} (not found or not public)`;
+    if (type.startsWith("text/html")) return "this address shows a web page, not a photo — use a link that opens only the image";
+    if (!type.startsWith("image/")) return `this address isn't an image (${type || "unknown type"})`;
+    return null;
+  } catch {
+    // Not a definite answer (network hiccup): let Shopify try; its error names the photo.
+    return null;
+  }
+}
+
 export async function syncProductToShopify(productId: string, admin: ShopifyAdmin | null = getShopifyAdmin()): Promise<SyncOutcome> {
   if (!admin) return { productId, ok: false, error: readAdminConfig().problem ?? "Shopify is not configured." };
   const product = await prisma.product.findUnique({ where: { id: productId }, include: productForSyncInclude });
@@ -354,13 +374,34 @@ export async function syncProductToShopify(productId: string, admin: ShopifyAdmi
       includeFiles: !product.shopifyProductId || product.shopifyImagesHash !== hash,
       vendor,
     });
+    const files = input.files as Array<{ originalSource: string }> | undefined;
+    const badImages: string[] = [];
+    if (files?.length) {
+      const verdicts = await Promise.all(files.map((file) => checkImageSource(file.originalSource)));
+      input.files = files.filter((file, index) => {
+        if (verdicts[index]) badImages.push(`${file.originalSource} — ${verdicts[index]}`);
+        return !verdicts[index];
+      });
+    }
+    const sentFiles = (input.files as Array<{ originalSource: string }> | undefined) ?? [];
     const result = await admin.graphql<ProductSetResult>(PRODUCT_SET, {
       identifier: product.shopifyProductId ? { id: product.shopifyProductId } : { handle: product.slug },
       input,
     });
     const { product: saved, userErrors } = result.productSet;
     if (userErrors.length || !saved) {
-      throw new ShopifyAdminError(userErrors.map((error) => `${error.field?.join(".") ?? "product"}: ${error.message}`).join("; ") || "Shopify did not return the product.", userErrors);
+      throw new ShopifyAdminError(
+        userErrors
+          .map((error) => {
+            const field = error.field ?? [];
+            const file = field[1] === "files" || field[0] === "files" ? sentFiles[Number(field[field.indexOf("files") + 1])] : undefined;
+            return file
+              ? `Shopify could not download the photo ${file.originalSource} (${error.message}). Open that address in a private browser window: it must show only the image.`
+              : `${field.join(".") || "product"}: ${error.message}`;
+          })
+          .join("; ") || "Shopify did not return the product.",
+        userErrors,
+      );
     }
     // Match Shopify's variants back to ours by their option values.
     const byKey = new Map(saved.variants.nodes.map((node) => [optionKey(node.selectedOptions), node.id]));
@@ -381,8 +422,12 @@ export async function syncProductToShopify(productId: string, admin: ShopifyAdmi
         data: {
           shopifyProductId: saved.id,
           shopifySyncedAt: new Date(),
-          shopifySyncError: skippedImages.length ? `Some images were not sent (set PUBLIC_URL): ${skippedImages.join(", ")}` : null,
-          ...(input.files ? { shopifyImagesHash: hash } : {}),
+          shopifySyncError: [
+            skippedImages.length ? `Some images were not sent (set PUBLIC_URL): ${skippedImages.join(", ")}` : "",
+            badImages.length ? `Synced without ${badImages.length === 1 ? "this photo" : "these photos"}: ${badImages.join("; ")}. Replace it with the Photos button.` : "",
+          ].filter(Boolean).join(" ").slice(0, 1000) || null,
+          // Only remember the photos as sent when all of them were, so a fix is retried.
+          ...(input.files ? { shopifyImagesHash: badImages.length || skippedImages.length ? null : hash } : {}),
         },
       }),
       ...product.variants.map((variant, index) =>

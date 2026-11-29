@@ -329,3 +329,13 @@ test("a refused Shopify token request explains the cause", async () => {
   const badClient = tokenErrorMessage(400, { error: "invalid_client" }, "", "shop.myshopify.com");
   assert.match(badClient, /Client ID or Client secret is wrong/);
 });
+
+test("photo addresses are checked before they are sent to Shopify", async () => {
+  const { checkImageSource } = await import("../server/shopifyAdmin.js");
+  const answer = (status: number, type: string) => (async () => new Response("x", { status, headers: { "content-type": type } })) as typeof fetch;
+  assert.equal(await checkImageSource("https://a.test/p.jpg", answer(200, "image/jpeg")), null);
+  assert.match((await checkImageSource("https://a.test/p", answer(200, "text/html; charset=utf-8")))!, /web page, not a photo/);
+  assert.match((await checkImageSource("https://a.test/p.jpg", answer(404, "text/plain")))!, /404/);
+  const offline = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
+  assert.equal(await checkImageSource("https://a.test/p.jpg", offline), null, "a network hiccup never drops a photo");
+});
