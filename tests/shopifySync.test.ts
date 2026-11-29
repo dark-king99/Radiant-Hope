@@ -320,3 +320,12 @@ test("seller endpoints require a seller and report the connection", async () => 
   assert.ok(!JSON.stringify(status).includes("storefront-token"), "tokens are never returned");
   assert.equal(createHash("sha256").update("x").digest("hex").length, 64);
 });
+
+test("a refused Shopify token request explains the cause", async () => {
+  const { tokenErrorMessage } = await import("../server/shopifyAdmin.js");
+  const notPermitted = tokenErrorMessage(400, {}, "Oauth error shop_not_permitted: Client credentials cannot be performed on this shop.", "shop.myshopify.com");
+  assert.match(notPermitted, /shop_not_permitted/);
+  assert.match(notPermitted, /same Shopify organization/);
+  const badClient = tokenErrorMessage(400, { error: "invalid_client" }, "", "shop.myshopify.com");
+  assert.match(badClient, /Client ID or Client secret is wrong/);
+});
