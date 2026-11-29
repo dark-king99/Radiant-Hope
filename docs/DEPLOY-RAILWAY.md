@@ -73,3 +73,22 @@ docker run --rm -p 3001:3001 -e DATABASE_URL="postgresql://…" radiant-hope
 
 Then open http://localhost:3001 to browse. Session cookies are always `Secure` in production, so
 signing in only works over HTTPS — test sign-in on the Railway domain.
+
+## Troubleshooting: the app returns 500/503 or will not start
+
+On startup the server logs where it is connecting (password hidden) and waits up to ~30 seconds
+for the database. If it cannot connect it **refuses to start**, so the deploy fails and Railway
+keeps the previous version live, instead of answering every request with an error. Open the app
+service's **Deploy Logs** and look for the `[database]` lines; each failure is explained:
+
+| Log says | Fix |
+|---|---|
+| `points at this container itself (localhost)` | `DATABASE_URL` was copied from `.env.example`. Replace it with the reference `${{Postgres.DATABASE_URL}}`. |
+| `DATABASE_URL is not set` | Add the variable to the **app** service (not only the database service). |
+| `PostgreSQL service cannot be reached` (`*.railway.internal`) | The database service must be in the **same project and environment**; the reference must use its exact name (`${{Postgres.DATABASE_URL}}` for a service called *Postgres*); its latest deployment must be *Active*. |
+| `rejected the username or password` | The database was recreated — re-select the reference so it carries the new credentials. |
+
+If the database goes away while the app is running, pages show "briefly unavailable" (HTTP 503)
+and `/api/health` reports `unreachable`; the app reconnects on its own when the database returns.
+After changing a variable, Railway redeploys automatically — the release step then applies any
+pending migrations before the app starts.
